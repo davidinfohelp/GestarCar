@@ -250,6 +250,7 @@ app.get('/recibo/:empresaId/:token', wrap(async (req, res) => {
     const pdf = gerarReciboPDF({
         empresa: cfg?.nome_lavajato || 'Lava-jato',
         telefoneEmpresa: cfg?.telefone || '',
+        logo: cfg?.logo_url || null,
         valorFormatado: moeda.format(os.valor),
         os: { ...os, data: fmtDataBR(os.data_criacao) }
     });
