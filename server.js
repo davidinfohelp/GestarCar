@@ -811,7 +811,7 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Rota não encontrad
 app.use((err, req, res, next) => {
     const status = err.status || 500;
     if (status >= 500) console.error(err);
-    const msg = status >= 500 ? 'Erro interno no servidor. Tente de novo em instantes.' : err.message;
+    const msg = (status >= 500 && !err.status) ? 'Erro interno no servidor. Tente de novo em instantes.' : err.message;
     if (req.path.startsWith('/recibo/')) return res.status(status).type('text/plain').send(msg);
     res.status(status).json({ error: msg });
 });
