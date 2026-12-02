@@ -1,14 +1,15 @@
 {
   "name": "gestarcar",
-  "version": "1.0.0",
-  "description": "Sistema de Gestão para Lavajato",
+  "version": "2.0.0",
+  "description": "GestarCar: sistema de gestão para lava-jatos (multiempresa)",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node --no-warnings server.js"
+  },
+  "engines": {
+    "node": ">=22.13.0"
   },
   "dependencies": {
-    "cors": "^2.8.5",
-    "express": "^4.18.2",
-    "sqlite3": "^5.1.7"
+    "express": "^4.18.2"
   }
 }

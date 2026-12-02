@@ -18,12 +18,17 @@
         <h1>GestarCar</h1>
         <p>Gestão para lava-jatos</p>
 
+        <div class="login-abas" role="tablist">
+            <button role="tab" id="abaEntrar" aria-selected="true" aria-controls="loginForm">Entrar</button>
+            <button role="tab" id="abaCriar" aria-selected="false" aria-controls="cadastroForm">Criar conta do lava-jato</button>
+        </div>
+
         <div class="login-erro" id="loginErro" role="alert"></div>
 
-        <form id="loginForm">
+        <form id="loginForm" role="tabpanel" aria-labelledby="abaEntrar">
             <div class="campo">
                 <label for="usuario">Usuário</label>
-                <input type="text" id="usuario" required autocomplete="username" autofocus>
+                <input type="text" id="usuario" required autocomplete="username" autocapitalize="none" spellcheck="false" autofocus>
             </div>
             <div class="campo">
                 <label for="senha">Senha</label>
@@ -31,46 +36,119 @@
             </div>
             <button type="submit" class="btn-primary" id="btnEntrar">Entrar</button>
         </form>
+
+        <form id="cadastroForm" role="tabpanel" aria-labelledby="abaCriar" hidden>
+            <p class="login-nota">Cada lava-jato tem um banco de dados só dele. Ninguém de fora vê os seus clientes nem o seu caixa.</p>
+            <div class="campo">
+                <label for="cEmpresa">Nome do lava-jato</label>
+                <input type="text" id="cEmpresa" required placeholder="Lava-Jato Horizonte">
+            </div>
+            <div class="campo">
+                <label for="cFone">WhatsApp do lava-jato (opcional)</label>
+                <input type="tel" id="cFone" placeholder="(85) 99999-9999">
+            </div>
+            <div class="campo">
+                <label for="cNomeAdm">Seu nome</label>
+                <input type="text" id="cNomeAdm" required autocomplete="name">
+            </div>
+            <div class="campo">
+                <label for="cUsuario">Crie um usuário</label>
+                <input type="text" id="cUsuario" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ex.: carlos.horizonte">
+                <small class="campo-ajuda">Letras minúsculas, números e ponto. Você vai usar para entrar.</small>
+            </div>
+            <div class="linha-2">
+                <div class="campo">
+                    <label for="cSenha">Senha</label>
+                    <input type="password" id="cSenha" required minlength="6" autocomplete="new-password">
+                </div>
+                <div class="campo">
+                    <label for="cSenha2">Repita a senha</label>
+                    <input type="password" id="cSenha2" required minlength="6" autocomplete="new-password">
+                </div>
+            </div>
+            <button type="submit" class="btn-primary" id="btnCriar">Criar conta e entrar</button>
+        </form>
     </main>
 
     <script>
         const erroBox = document.getElementById('loginErro');
-        const btn = document.getElementById('btnEntrar');
+        const TOKEN_KEY = 'gestarcar_token';
+        if (localStorage.getItem(TOKEN_KEY)) window.location.replace('index.html');
 
         function mostrarErro(msg) {
             erroBox.textContent = msg;
             erroBox.style.display = 'block';
         }
 
-        document.getElementById('loginForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
+        function trocarAba(criar) {
+            document.getElementById('abaEntrar').setAttribute('aria-selected', String(!criar));
+            document.getElementById('abaCriar').setAttribute('aria-selected', String(criar));
+            document.getElementById('loginForm').hidden = criar;
+            document.getElementById('cadastroForm').hidden = !criar;
             erroBox.style.display = 'none';
+            document.getElementById(criar ? 'cEmpresa' : 'usuario').focus();
+        }
+        document.getElementById('abaEntrar').onclick = () => trocarAba(false);
+        document.getElementById('abaCriar').onclick = () => trocarAba(true);
+        if (location.hash === '#criar') trocarAba(true);
+
+        const cUsuario = document.getElementById('cUsuario');
+        cUsuario.addEventListener('input', () => {
+            cUsuario.value = cUsuario.value.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '');
+        });
+
+        const fone = document.getElementById('cFone');
+        fone.addEventListener('input', () => {
+            const d = fone.value.replace(/\D/g, '').slice(0, 11);
+            fone.value = d.length > 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
+                : d.length > 6 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
+                : d.length > 2 ? `(${d.slice(0, 2)}) ${d.slice(2)}` : d;
+        });
+
+        async function enviar(url, corpo, btn, textoOcupado) {
+            erroBox.style.display = 'none';
+            const original = btn.textContent;
             btn.disabled = true;
-            btn.textContent = 'Entrando…';
-
-            const usuario = document.getElementById('usuario').value.trim();
-            const senha = document.getElementById('senha').value;
-
+            btn.textContent = textoOcupado;
             try {
-                const res = await fetch('/api/login', {
+                const res = await fetch(url, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ usuario, senha })
+                    body: JSON.stringify(corpo)
                 });
-                const data = await res.json();
-
-                if (res.ok) {
-                    localStorage.setItem('gestarcar_user', data.usuario);
-                    localStorage.setItem('gestarcar_perfil', data.perfil);
-                    window.location.href = 'index.html';
-                    return;
-                }
-                mostrarErro('Usuário ou senha incorretos. Confira e tente de novo.');
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || 'Não foi possível concluir. Tente de novo.');
+                localStorage.setItem(TOKEN_KEY, data.token);
+                window.location.replace('index.html');
             } catch (err) {
-                mostrarErro('Sem conexão com o servidor. Verifique a internet e tente de novo.');
+                mostrarErro(err.message === 'Failed to fetch'
+                    ? 'Sem conexão com o servidor. Verifique a internet e tente de novo.'
+                    : err.message);
+                btn.disabled = false;
+                btn.textContent = original;
             }
-            btn.disabled = false;
-            btn.textContent = 'Entrar';
+        }
+
+        document.getElementById('loginForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            enviar('/api/login', {
+                usuario: document.getElementById('usuario').value.trim(),
+                senha: document.getElementById('senha').value
+            }, document.getElementById('btnEntrar'), 'Entrando…');
+        });
+
+        document.getElementById('cadastroForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (document.getElementById('cSenha').value !== document.getElementById('cSenha2').value) {
+                return mostrarErro('As duas senhas não são iguais.');
+            }
+            enviar('/api/cadastro', {
+                empresa_nome: document.getElementById('cEmpresa').value.trim(),
+                telefone: fone.value.trim(),
+                nome: document.getElementById('cNomeAdm').value.trim(),
+                usuario: cUsuario.value.trim(),
+                senha: document.getElementById('cSenha').value
+            }, document.getElementById('btnCriar'), 'Criando o seu banco de dados…');
         });
     </script>
 </body>

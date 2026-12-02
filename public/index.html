@@ -22,17 +22,31 @@
                     <p>Lava-jato e estética automotiva</p>
                 </div>
             </div>
+
+            <nav class="abas" id="abas" aria-label="Seções">
+                <button class="aba ativa" data-view="atendimentos">Atendimentos</button>
+                <button class="aba" data-view="clientes" data-perm="clientes,os">Clientes</button>
+                <button class="aba" data-view="usuarios" data-perm="usuarios">Usuários</button>
+            </nav>
+
             <div class="usuario">
-                <div class="usuario-nome">
-                    <strong id="userInfo">Usuário</strong>
-                    <span id="userPerfil"></span>
+                <button class="usuario-btn" id="usuarioBtn" aria-haspopup="true" aria-expanded="false">
+                    <span class="usuario-nome">
+                        <strong id="userInfo">Usuário</strong>
+                        <span id="userPerfil"></span>
+                    </span>
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="menu" id="menuUsuario" hidden>
+                    <button onclick="abrirModalSenha()">Trocar minha senha</button>
+                    <button onclick="abrirModalConfig()" data-perm="config">Dados do lava-jato</button>
+                    <button onclick="logout()">Sair</button>
                 </div>
-                <button onclick="logout()" class="btn-sair">Sair</button>
             </div>
         </div>
     </header>
 
-    <!-- Painel do administrador -->
+    <!-- Caixa do dia -->
     <div id="adminPanel" class="admin-strip" style="display:none;">
         <div class="admin-strip-inner">
             <div class="caixa-hoje">
@@ -52,26 +66,24 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>
                     Mês
                 </button>
-                <button onclick="abrirModalConfig()" class="btn-linha">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-                    Nome e logo
-                </button>
             </div>
         </div>
     </div>
 
-    <main class="app">
-        <!-- Nova entrada -->
-        <section class="painel entrada" aria-labelledby="tituloEntrada">
+    <!-- ============ ATENDIMENTOS ============ -->
+    <main class="app view" id="view-atendimentos">
+        <section class="painel entrada" aria-labelledby="tituloEntrada" id="painelEntrada">
             <div class="painel-cabeca">
                 <h2 id="tituloEntrada">Nova entrada</h2>
             </div>
             <form id="osForm" autocomplete="off">
+                <input type="hidden" id="cliente_id">
                 <div class="bloco">
                     <label class="placa-campo" for="placa">
                         <div class="placa-faixa"><span class="bandeira" aria-hidden="true"></span>BRASIL<span style="width:18px"></span></div>
-                        <input type="text" id="placa" required maxlength="8" placeholder="ABC1D23" aria-label="Placa do veículo">
+                        <input type="text" id="placa" maxlength="8" placeholder="ABC1D23" aria-label="Placa do veículo">
                     </label>
+                    <p class="placa-dica" id="placaDica" aria-live="polite"></p>
                 </div>
 
                 <div class="bloco">
@@ -89,14 +101,18 @@
                 </div>
 
                 <div class="bloco">
-                    <p class="bloco-titulo">Cliente</p>
-                    <div class="campo">
+                    <div class="bloco-titulo linha-titulo">
+                        <span>Cliente</span>
+                        <span class="selo" id="seloCliente" hidden>Cliente cadastrado <button type="button" onclick="limparCliente()" aria-label="Trocar cliente">trocar</button></span>
+                    </div>
+                    <div class="campo sugestoes-wrap">
                         <label for="cliente_nome">Nome</label>
-                        <input type="text" id="cliente_nome" required placeholder="Carlos Silva">
+                        <input type="text" id="cliente_nome" required placeholder="Digite para buscar ou cadastrar" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugestoes">
+                        <ul class="sugestoes" id="sugestoes" role="listbox" hidden></ul>
                     </div>
                     <div class="campo">
                         <label for="cliente_fone">WhatsApp</label>
-                        <input type="tel" id="cliente_fone" placeholder="(85) 99999-9999">
+                        <input type="tel" id="cliente_fone" placeholder="(85) 99999-9999" inputmode="tel">
                     </div>
                 </div>
 
@@ -128,7 +144,6 @@
             </form>
         </section>
 
-        <!-- Histórico -->
         <section class="painel" aria-labelledby="tituloHistorico">
             <div class="painel-cabeca">
                 <div>
@@ -144,14 +159,48 @@
         </section>
     </main>
 
+    <!-- ============ CLIENTES ============ -->
+    <main class="pagina view" id="view-clientes" hidden>
+        <section class="painel">
+            <div class="painel-cabeca">
+                <div>
+                    <h2>Clientes</h2>
+                    <p id="contagemClientes">Carregando…</p>
+                </div>
+                <div class="cabeca-acoes">
+                    <div class="busca">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                        <input type="search" id="buscaClientes" placeholder="Nome, telefone ou placa" aria-label="Buscar clientes">
+                    </div>
+                    <button class="btn-acao" onclick="abrirCliente()" data-perm="clientes">Novo cliente</button>
+                </div>
+            </div>
+            <ul class="lista" id="listaClientes"></ul>
+        </section>
+    </main>
+
+    <!-- ============ USUÁRIOS ============ -->
+    <main class="pagina view" id="view-usuarios" hidden>
+        <section class="painel">
+            <div class="painel-cabeca">
+                <div>
+                    <h2>Usuários</h2>
+                    <p>Quem pode entrar no sistema do seu lava-jato e o que cada um pode fazer.</p>
+                </div>
+                <div class="cabeca-acoes">
+                    <button class="btn-acao" onclick="abrirUsuario()">Novo usuário</button>
+                </div>
+            </div>
+            <ul class="lista" id="listaUsuarios"></ul>
+        </section>
+    </main>
+
     <!-- Recibo -->
     <div id="modalRecibo" class="modal" role="dialog" aria-modal="true" aria-label="Recibo">
         <div class="modal-content">
             <button class="close no-print" onclick="fecharModal('modalRecibo')" aria-label="Fechar">&times;</button>
             <div id="reciboConteudo"></div>
-            <div class="modal-acoes no-print">
-                <button onclick="window.print()" class="btn-primary">Imprimir recibo</button>
-            </div>
+            <div class="recibo-envio no-print" id="reciboEnvio"></div>
         </div>
     </div>
 
@@ -167,16 +216,20 @@
         </div>
     </div>
 
-    <!-- Configurações -->
+    <!-- Dados do lava-jato -->
     <div id="modalConfig" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloConfig">
         <div class="modal-content">
             <button class="close" onclick="fecharModal('modalConfig')" aria-label="Fechar">&times;</button>
-            <h3 id="tituloConfig">Nome e logo</h3>
-            <p class="sub">Aparecem no topo do painel e nos recibos.</p>
+            <h3 id="tituloConfig">Dados do lava-jato</h3>
+            <p class="sub">Aparecem no topo do painel e nos recibos enviados aos clientes.</p>
             <form id="configForm">
                 <div class="campo">
                     <label for="inputNomeLavajato">Nome do lava-jato</label>
                     <input type="text" id="inputNomeLavajato" required>
+                </div>
+                <div class="campo">
+                    <label for="inputTelefoneLavajato">Telefone ou WhatsApp do lava-jato</label>
+                    <input type="tel" id="inputTelefoneLavajato" placeholder="(85) 99999-9999">
                 </div>
                 <div class="campo">
                     <label for="inputLogoFile">Logo</label>
@@ -184,6 +237,108 @@
                     <input type="file" id="inputLogoFile" accept="image/*">
                 </div>
                 <button type="submit" class="btn-primary">Salvar alterações</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Minha senha -->
+    <div id="modalSenha" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloSenha">
+        <div class="modal-content">
+            <button class="close" onclick="fecharModal('modalSenha')" aria-label="Fechar">&times;</button>
+            <h3 id="tituloSenha">Trocar minha senha</h3>
+            <p class="sub">Depois de trocar, os outros aparelhos conectados com o seu usuário saem do sistema.</p>
+            <form id="senhaForm">
+                <div class="campo">
+                    <label for="senhaAtual">Senha atual</label>
+                    <input type="password" id="senhaAtual" required autocomplete="current-password">
+                </div>
+                <div class="campo">
+                    <label for="senhaNova">Nova senha</label>
+                    <input type="password" id="senhaNova" required minlength="6" autocomplete="new-password">
+                </div>
+                <div class="campo">
+                    <label for="senhaNova2">Repita a nova senha</label>
+                    <input type="password" id="senhaNova2" required minlength="6" autocomplete="new-password">
+                </div>
+                <button type="submit" class="btn-primary">Trocar senha</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Cliente -->
+    <div id="modalCliente" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloCliente">
+        <div class="modal-content largo">
+            <button class="close" onclick="fecharModal('modalCliente')" aria-label="Fechar">&times;</button>
+            <h3 id="tituloCliente">Novo cliente</h3>
+            <p class="sub" id="subCliente">Cadastre o cliente e os carros dele.</p>
+            <form id="clienteForm">
+                <input type="hidden" id="cId">
+                <div class="linha-2">
+                    <div class="campo">
+                        <label for="cNome">Nome</label>
+                        <input type="text" id="cNome" required>
+                    </div>
+                    <div class="campo">
+                        <label for="cTelefone">WhatsApp</label>
+                        <input type="tel" id="cTelefone" placeholder="(85) 99999-9999">
+                    </div>
+                </div>
+                <div class="linha-2">
+                    <div class="campo">
+                        <label for="cDocumento">CPF ou CNPJ (opcional)</label>
+                        <input type="text" id="cDocumento">
+                    </div>
+                    <div class="campo">
+                        <label for="cObs">Observações</label>
+                        <input type="text" id="cObs" placeholder="Prefere cera, carro com película…">
+                    </div>
+                </div>
+                <div class="bloco-titulo linha-titulo veic-titulo">
+                    <span>Veículos</span>
+                    <button type="button" class="btn-linha pequeno" onclick="adicionarLinhaVeiculo()">Adicionar veículo</button>
+                </div>
+                <div id="cVeiculos" class="veiculos"></div>
+                <div id="cHistorico"></div>
+                <div class="modal-acoes">
+                    <button type="submit" class="btn-primary" id="btnSalvarCliente">Salvar cliente</button>
+                    <button type="button" class="btn-secondary perigo" id="btnExcluirCliente" hidden onclick="excluirCliente()">Excluir</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Usuário -->
+    <div id="modalUsuario" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloUsuario">
+        <div class="modal-content">
+            <button class="close" onclick="fecharModal('modalUsuario')" aria-label="Fechar">&times;</button>
+            <h3 id="tituloUsuario">Novo usuário</h3>
+            <p class="sub" id="subUsuario">A pessoa entra com o usuário e a senha que você definir aqui.</p>
+            <form id="usuarioForm">
+                <input type="hidden" id="uId">
+                <div class="campo">
+                    <label for="uNome">Nome da pessoa</label>
+                    <input type="text" id="uNome" required>
+                </div>
+                <div class="campo">
+                    <label for="uUsuario">Usuário para entrar</label>
+                    <input type="text" id="uUsuario" required pattern="[a-z0-9._\-]{3,30}" autocapitalize="none" spellcheck="false" placeholder="joao">
+                </div>
+                <div class="campo">
+                    <label for="uSenha" id="uSenhaLabel">Senha</label>
+                    <input type="password" id="uSenha" minlength="6" autocomplete="new-password">
+                </div>
+                <div class="campo">
+                    <p class="rotulo">Tipo de acesso</p>
+                    <div class="tipo-acesso">
+                        <label><input type="radio" name="uPerfil" value="usuario" checked> Funcionário <small>Só o que você marcar abaixo</small></label>
+                        <label><input type="radio" name="uPerfil" value="admin"> Administrador <small>Pode tudo</small></label>
+                    </div>
+                </div>
+                <fieldset class="permissoes" id="uPermissoes">
+                    <legend>Pode</legend>
+                </fieldset>
+                <label class="check-linha" id="uAtivoLinha" hidden><input type="checkbox" id="uAtivo"> Usuário ativo</label>
+                <button type="submit" class="btn-primary" id="btnSalvarUsuario">Criar usuário</button>
             </form>
         </div>
     </div>
