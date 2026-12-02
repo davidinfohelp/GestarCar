@@ -4,347 +4,308 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#18222f">
-    <title>GestarCar · Painel</title>
+    <title>GestarCar · Sistema para lava-jato com recibo no WhatsApp</title>
+    <meta name="description" content="Sistema para lava-jato: ordem de serviço pela placa, recibo em PDF no WhatsApp do cliente, cadastro de clientes, funcionários e caixa do dia. Teste grátis por 15 dias.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
+    <style>
+        body { background: var(--papel); }
+        .lp-wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+        a { color: inherit; }
+
+        /* Navegação */
+        .lp-nav { background: var(--asfalto); color: #fff; }
+        .lp-nav .lp-wrap { display: flex; align-items: center; justify-content: space-between; height: 68px; gap: 16px; }
+        .lp-logo { display: flex; align-items: center; gap: 10px; text-decoration: none; font-family: var(--fonte-cond); font-weight: 700; font-size: 1.4rem; }
+        .lp-logo .placa-mini { width: 70px; border-color: #fff; }
+        .lp-logo .placa-mini span { font-size: .8rem; color: var(--asfalto); }
+        .lp-nav nav { display: flex; align-items: center; gap: 22px; font-weight: 500; }
+        .lp-nav nav a { text-decoration: none; color: #c4cedb; }
+        .lp-nav nav a:hover { color: #fff; }
+        .lp-nav .lp-entrar { color: #fff; border: 1px solid #45566c; padding: 8px 14px; border-radius: var(--raio-sm); }
+
+        /* Herói */
+        .lp-hero { background: var(--asfalto); color: #fff; padding: 56px 0 0; overflow-x: clip; }
+        .lp-hero-grid { display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; }
+        .lp-placa {
+            display: inline-flex; flex-direction: column; width: 300px; max-width: 100%;
+            border: 4px solid #fff; border-radius: 14px; overflow: hidden; background: #fff; margin-bottom: 28px;
+        }
+        .lp-placa b { background: var(--mercosul); color: #fff; font-family: var(--fonte-cond); font-weight: 600; letter-spacing: .2em; text-align: center; font-size: .9rem; padding: 4px; }
+        .lp-placa span { font-family: var(--fonte-cond); font-weight: 700; color: var(--asfalto); font-size: 4.2rem; line-height: 1.12; text-align: center; letter-spacing: .06em; min-height: 1.12em; }
+        .lp-placa span::after { content: ''; display: inline-block; width: 3px; height: .78em; background: var(--mercosul); margin-left: 4px; vertical-align: -.05em; animation: pisca 1s steps(1) infinite; }
+        .lp-placa.pronta span::after { display: none; }
+        @keyframes pisca { 50% { opacity: 0; } }
+        .lp-hero h1 { font-family: var(--fonte-cond); font-weight: 700; font-size: clamp(2.6rem, 5vw, 4.1rem); line-height: 1.02; }
+        .lp-hero p.lp-sub { color: #c4cedb; font-size: 1.15rem; max-width: 34em; margin: 18px 0 28px; line-height: 1.55; }
+        .lp-ctas { display: flex; gap: 12px; flex-wrap: wrap; }
+        .lp-btn { display: inline-flex; align-items: center; gap: 8px; padding: 14px 22px; border-radius: var(--raio-md); font-weight: 600; font-size: 1.05rem; text-decoration: none; }
+        .lp-btn.primario { background: #fff; color: var(--asfalto); }
+        .lp-btn.primario:hover { background: var(--mercosul-claro); }
+        .lp-btn.zap { background: #1fa855; color: #fff; }
+        .lp-btn.zap:hover { background: #178a45; }
+        .lp-btn.contorno { border: 1px solid #45566c; color: #fff; }
+        .lp-hero small { display: block; color: #8d9bb0; margin-top: 12px; font-size: .9rem; }
+        .lp-tela { position: relative; margin-bottom: -60px; }
+        .lp-tela .navegador { background: #2b3a4d; border-radius: 14px 14px 0 0; padding: 10px; box-shadow: 0 30px 70px rgba(0,0,0,.45); }
+        .lp-tela .navegador i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #45566c; margin: 0 3px 8px; }
+        .lp-tela img { width: 100%; height: auto; display: block; border-radius: 6px 6px 0 0; }
+        .lp-tela .celular { position: absolute; right: -22px; bottom: -6px; width: 27%; border-radius: 26px; background: #0f1620; padding: 7px; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+        .lp-tela .celular img { border-radius: 20px; }
+
+        /* Seções */
+        .lp-secao { padding: 120px 0 72px; }
+        .lp-secao.cinza { background: var(--espuma); padding-top: 72px; }
+        .lp-secao h2 { font-family: var(--fonte-cond); font-weight: 700; font-size: clamp(2rem, 3.6vw, 2.8rem); line-height: 1.08; max-width: 22ch; }
+        .lp-secao .lp-intro { color: var(--texto-suave); font-size: 1.1rem; max-width: 46em; margin-top: 10px; }
+
+        .lp-recursos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 56px; margin-top: 40px; }
+        .lp-recurso { display: grid; grid-template-columns: 44px 1fr; gap: 16px; padding: 20px 0; border-top: 1px solid var(--linha); }
+        .lp-recurso svg { width: 28px; height: 28px; color: var(--mercosul); margin-top: 2px; }
+        .lp-recurso h3 { font-size: 1.15rem; font-weight: 600; margin-bottom: 4px; }
+        .lp-recurso p { color: var(--texto-suave); line-height: 1.55; }
+
+        .lp-passos { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; margin-top: 36px; }
+        .lp-passos ol { list-style: none; counter-reset: p; }
+        .lp-passos li { counter-increment: p; display: grid; grid-template-columns: 56px 1fr; gap: 16px; padding: 18px 0; }
+        .lp-passos li::before {
+            content: counter(p); font-family: var(--fonte-cond); font-weight: 700; font-size: 1.6rem;
+            width: 48px; height: 48px; border-radius: 50%; background: var(--asfalto); color: #fff; display: grid; place-items: center;
+        }
+        .lp-passos h3 { font-size: 1.2rem; font-weight: 600; margin-bottom: 4px; }
+        .lp-passos p { color: var(--texto-suave); line-height: 1.55; }
+        .lp-recibo { display: flex; justify-content: center; }
+        .lp-recibo .celular { width: 300px; border-radius: 34px; background: #0f1620; padding: 10px; box-shadow: 0 24px 60px rgba(24,34,47,.3); }
+        .lp-recibo .celular div { background: #fff; border-radius: 26px; overflow: hidden; padding-top: 14px; }
+        .lp-recibo img { width: 100%; height: auto; display: block; }
+
+        /* Planos */
+        .lp-planos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 36px; align-items: stretch; }
+        .lp-plano { background: var(--papel); border: 1px solid var(--linha); border-radius: var(--raio-lg); padding: 28px; display: flex; flex-direction: column; }
+        .lp-plano.destaque { border: 2px solid var(--mercosul); }
+        .lp-plano h3 { font-family: var(--fonte-cond); font-size: 1.5rem; }
+        .lp-plano .lp-preco { font-family: var(--fonte-cond); font-weight: 700; font-size: 3rem; line-height: 1; margin: 12px 0 4px; font-variant-numeric: tabular-nums; }
+        .lp-plano .lp-preco small { font-size: 1.1rem; color: var(--texto-suave); font-weight: 600; }
+        .lp-plano .lp-obs { color: var(--caixa); font-weight: 600; min-height: 1.5em; }
+        .lp-plano ul { list-style: none; margin: 18px 0 24px; flex: 1; }
+        .lp-plano li { padding: 6px 0 6px 26px; position: relative; }
+        .lp-plano li::before { content: ''; position: absolute; left: 2px; top: .7em; width: 12px; height: 7px; border-left: 2px solid var(--caixa); border-bottom: 2px solid var(--caixa); transform: rotate(-45deg); }
+        .lp-plano .lp-btn { justify-content: center; }
+        .lp-plano .lp-btn.escuro { background: var(--asfalto); color: #fff; }
+        .lp-plano .lp-btn.escuro:hover { background: var(--asfalto-2); }
+        .lp-plano .lp-btn.claro { border: 1px solid var(--linha); color: var(--asfalto); }
+        .lp-garantia { margin-top: 18px; color: var(--texto-suave); text-align: center; }
+
+        /* Perguntas */
+        .lp-faq { max-width: 820px; margin-top: 28px; }
+        .lp-faq details { border-top: 1px solid var(--linha); padding: 18px 0; }
+        .lp-faq details:last-child { border-bottom: 1px solid var(--linha); }
+        .lp-faq summary { cursor: pointer; font-weight: 600; font-size: 1.08rem; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+        .lp-faq summary::-webkit-details-marker { display: none; }
+        .lp-faq summary::after { content: '+'; font-family: var(--fonte-cond); font-size: 1.5rem; line-height: 1; color: var(--mercosul); }
+        .lp-faq details[open] summary::after { content: '–'; }
+        .lp-faq p { color: var(--texto-suave); margin-top: 10px; line-height: 1.6; max-width: 70ch; }
+
+        /* Chamada final e rodapé */
+        .lp-final { background: var(--asfalto); color: #fff; padding: 64px 0; text-align: center; }
+        .lp-final h2 { font-family: var(--fonte-cond); font-size: clamp(2rem, 4vw, 3rem); margin-bottom: 10px; }
+        .lp-final p { color: #c4cedb; margin-bottom: 26px; }
+        .lp-final .lp-ctas { justify-content: center; }
+        .lp-rodape { background: #111a24; color: #8d9bb0; padding: 26px 0; font-size: .9rem; }
+        .lp-rodape .lp-wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+        .lp-rodape a { color: #c4cedb; }
+
+        @media (max-width: 900px) {
+            .lp-hero-grid, .lp-passos { grid-template-columns: 1fr; }
+            .lp-tela { margin-bottom: -40px; }
+            .lp-recursos { grid-template-columns: 1fr; }
+            .lp-planos { grid-template-columns: 1fr; }
+            .lp-nav nav a:not(.lp-entrar) { display: none; }
+            .lp-placa span { font-size: 3.2rem; }
+        }
+        @media (prefers-reduced-motion: reduce) { .lp-placa span::after { display: none; } }
+    </style>
 </head>
 <body>
-    <header class="topbar">
-        <div class="topbar-inner">
-            <div class="marca">
-                <div class="marca-logo" id="marcaLogo">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14M6 17l1.5-5h9L18 17M7.5 12 9 8h6l1.5 4"/><circle cx="8" cy="17" r="1.6"/><circle cx="16" cy="17" r="1.6"/><path d="M12 2.5c-1 1.4-1.6 2.3-1.6 3a1.6 1.6 0 0 0 3.2 0c0-.7-.6-1.6-1.6-3z"/></svg>
-                </div>
-                <div>
-                    <h1 id="tituloTopo">GestarCar</h1>
-                    <p>Lava-jato e estética automotiva</p>
-                </div>
-            </div>
-
-            <nav class="abas" id="abas" aria-label="Seções">
-                <button class="aba ativa" data-view="atendimentos">Atendimentos</button>
-                <button class="aba" data-view="clientes" data-perm="clientes,os">Clientes</button>
-                <button class="aba" data-view="usuarios" data-perm="usuarios">Usuários</button>
+    <header class="lp-nav">
+        <div class="lp-wrap">
+            <a href="/" class="lp-logo"><span class="placa-mini"><span>GESTAR</span></span> GestarCar</a>
+            <nav aria-label="Principal">
+                <a href="#recursos">Recursos</a>
+                <a href="#planos">Planos</a>
+                <a href="#perguntas">Dúvidas</a>
+                <a href="login.html" class="lp-entrar">Entrar</a>
             </nav>
-
-            <div class="usuario">
-                <button class="usuario-btn" id="usuarioBtn" aria-haspopup="true" aria-expanded="false">
-                    <span class="usuario-nome">
-                        <strong id="userInfo">Usuário</strong>
-                        <span id="userPerfil"></span>
-                    </span>
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                </button>
-                <div class="menu" id="menuUsuario" hidden>
-                    <button onclick="abrirModalSenha()">Trocar minha senha</button>
-                    <button onclick="abrirModalConfig()" data-perm="config">Dados do lava-jato</button>
-                    <button onclick="logout()">Sair</button>
-                </div>
-            </div>
         </div>
     </header>
 
-    <!-- Caixa do dia -->
-    <div id="adminPanel" class="admin-strip" style="display:none;">
-        <div class="admin-strip-inner">
-            <div class="caixa-hoje">
-                <div><span>Carros hoje</span><strong id="hojeQtd">0</strong></div>
-                <div class="valor-caixa"><span>Caixa de hoje</span><strong id="hojeValor">R$ 0,00</strong></div>
+    <section class="lp-hero">
+        <div class="lp-wrap lp-hero-grid">
+            <div>
+                <div class="lp-placa" aria-hidden="true"><b>BRASIL</b><span id="placaHero"></span></div>
+                <h1>Do carro na entrada ao recibo no WhatsApp do cliente.</h1>
+                <p class="lp-sub">O GestarCar organiza o balcão do seu lava-jato: ordem de serviço pela placa, recibo em PDF com a sua logo, cadastro de clientes e o caixa do dia, no computador ou no celular.</p>
+                <div class="lp-ctas">
+                    <a class="lp-btn primario" href="login.html#criar">Testar 15 dias grátis</a>
+                    <a class="lp-btn contorno" href="#planos">Ver planos</a>
+                </div>
+                <small>Sem cartão de crédito. Sem instalar nada.</small>
             </div>
-            <div class="admin-acoes">
-                <button onclick="abrirRelatorio('diario')" class="btn-linha">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M8 15h3"/></svg>
-                    Caixa diário
-                </button>
-                <button onclick="abrirRelatorio('semanal')" class="btn-linha">
+            <div class="lp-tela">
+                <div class="navegador"><i></i><i></i><i></i>
+                    <img src="img/painel.jpg" alt="Painel do GestarCar com a placa digitada, o carro e o cliente preenchidos e a lista de atendimentos do dia" width="1600" height="955">
+                </div>
+                <div class="celular"><img src="img/celular.jpg" alt="Tela de clientes do GestarCar no celular" loading="lazy"></div>
+            </div>
+        </div>
+    </section>
+
+    <section class="lp-secao" id="recursos">
+        <div class="lp-wrap">
+            <h2>Tudo o que o balcão do lava-jato precisa</h2>
+            <p class="lp-intro">Feito para quem atende carro o dia inteiro: poucos cliques, letra grande e nada para instalar.</p>
+            <div class="lp-recursos">
+                <div class="lp-recurso">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M2 10h20M7 14h4"/></svg>
+                    <div><h3>A placa preenche o resto</h3><p>Digitou a placa de um carro que já veio, o sistema traz o modelo, o dono e o WhatsApp. Carro novo é cadastrado junto com a OS.</p></div>
+                </div>
+                <div class="lp-recurso">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>
+                    <div><h3>Recibo no WhatsApp do cliente</h3><p>Um toque abre a conversa com o número do cliente e a mensagem pronta, com o link do recibo em PDF e a sua logo.</p></div>
+                </div>
+                <div class="lp-recurso">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M17 4a4 4 0 0 1 0 8M22 21c0-3-2-5.5-5-6.5"/></svg>
+                    <div><h3>Clientes e histórico</h3><p>Cada cliente com os carros, quantas vezes veio e quanto já gastou. Busque pelo nome, telefone ou placa.</p></div>
+                </div>
+                <div class="lp-recurso">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                    <div><h3>Funcionários com permissão</h3><p>Cada um entra com o próprio usuário. Você escolhe quem registra atendimentos, quem vê o caixa e quem cadastra clientes.</p></div>
+                </div>
+                <div class="lp-recurso">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>
-                    Semana
-                </button>
-                <button onclick="abrirRelatorio('mensal')" class="btn-linha">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>
-                    Mês
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- ============ ATENDIMENTOS ============ -->
-    <main class="app view" id="view-atendimentos">
-        <section class="painel entrada" aria-labelledby="tituloEntrada" id="painelEntrada">
-            <div class="painel-cabeca">
-                <h2 id="tituloEntrada">Nova entrada</h2>
-            </div>
-            <form id="osForm" autocomplete="off">
-                <input type="hidden" id="cliente_id">
-                <div class="bloco">
-                    <label class="placa-campo" for="placa">
-                        <div class="placa-faixa"><span class="bandeira" aria-hidden="true"></span>BRASIL<span style="width:18px"></span></div>
-                        <input type="text" id="placa" maxlength="8" placeholder="ABC1D23" aria-label="Placa do veículo">
-                    </label>
-                    <p class="placa-dica" id="placaDica" aria-live="polite"></p>
+                    <div><h3>Caixa do dia e relatórios</h3><p>Quantos carros entraram e quanto entrou no caixa, sempre no topo. Relatórios do dia, da semana e do mês para imprimir.</p></div>
                 </div>
-
-                <div class="bloco">
-                    <p class="bloco-titulo">Veículo</p>
-                    <div class="linha-2">
-                        <div class="campo">
-                            <label for="marca">Marca</label>
-                            <input type="text" id="marca" required placeholder="Toyota">
-                        </div>
-                        <div class="campo">
-                            <label for="modelo">Modelo</label>
-                            <input type="text" id="modelo" required placeholder="Corolla">
-                        </div>
-                    </div>
-                </div>
-
-                <div class="bloco">
-                    <div class="bloco-titulo linha-titulo">
-                        <span>Cliente</span>
-                        <span class="selo" id="seloCliente" hidden>Cliente cadastrado <button type="button" onclick="limparCliente()" aria-label="Trocar cliente">trocar</button></span>
-                    </div>
-                    <div class="campo sugestoes-wrap">
-                        <label for="cliente_nome">Nome</label>
-                        <input type="text" id="cliente_nome" required placeholder="Digite para buscar ou cadastrar" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugestoes">
-                        <ul class="sugestoes" id="sugestoes" role="listbox" hidden></ul>
-                    </div>
-                    <div class="campo">
-                        <label for="cliente_fone">WhatsApp</label>
-                        <input type="tel" id="cliente_fone" placeholder="(85) 99999-9999" inputmode="tel">
-                    </div>
-                </div>
-
-                <div class="bloco">
-                    <p class="bloco-titulo">Serviços</p>
-                    <div class="servicos">
-                        <label class="chip"><input type="checkbox" name="servicoCheckbox" value="Lavagem Simples"><span>Lavagem simples</span></label>
-                        <label class="chip"><input type="checkbox" name="servicoCheckbox" value="Lavagem Completa"><span>Lavagem completa</span></label>
-                        <label class="chip"><input type="checkbox" name="servicoCheckbox" value="Lavagem Completa com Cera"><span>Completa com cera</span></label>
-                        <label class="chip"><input type="checkbox" name="servicoCheckbox" value="Higienização de Bancos"><span>Higienização de bancos</span></label>
-                    </div>
-                    <div class="campo campo-extra">
-                        <label for="servicoPersonalizado">Outro serviço</label>
-                        <input type="text" id="servicoPersonalizado" placeholder="Polimento, ducha, motor…">
-                    </div>
-                </div>
-
-                <div class="bloco">
-                    <div class="campo">
-                        <label for="valor">Valor total</label>
-                        <div class="valor-campo">
-                            <b>R$</b>
-                            <input type="number" id="valor" step="0.01" min="0" required placeholder="0,00" inputmode="decimal">
-                        </div>
-                    </div>
-                </div>
-
-                <button type="submit" class="btn-primary" id="btnGerar">Gerar ordem de serviço</button>
-            </form>
-        </section>
-
-        <section class="painel" aria-labelledby="tituloHistorico">
-            <div class="painel-cabeca">
-                <div>
-                    <h2 id="tituloHistorico">Atendimentos</h2>
-                    <p id="contagemOS">Carregando…</p>
-                </div>
-                <div class="busca">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                    <input type="search" id="buscaOS" placeholder="Buscar placa, cliente ou carro" aria-label="Buscar atendimentos">
+                <div class="lp-recurso">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
+                    <div><h3>Seus dados só seus</h3><p>Cada lava-jato tem um banco de dados separado. Você exporta tudo para o Excel quando quiser, e nada é apagado se a mensalidade atrasar.</p></div>
                 </div>
             </div>
-            <ul class="lista" id="listaOS"></ul>
-        </section>
-    </main>
-
-    <!-- ============ CLIENTES ============ -->
-    <main class="pagina view" id="view-clientes" hidden>
-        <section class="painel">
-            <div class="painel-cabeca">
-                <div>
-                    <h2>Clientes</h2>
-                    <p id="contagemClientes">Carregando…</p>
-                </div>
-                <div class="cabeca-acoes">
-                    <div class="busca">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                        <input type="search" id="buscaClientes" placeholder="Nome, telefone ou placa" aria-label="Buscar clientes">
-                    </div>
-                    <button class="btn-acao" onclick="abrirCliente()" data-perm="clientes">Novo cliente</button>
-                </div>
-            </div>
-            <ul class="lista" id="listaClientes"></ul>
-        </section>
-    </main>
-
-    <!-- ============ USUÁRIOS ============ -->
-    <main class="pagina view" id="view-usuarios" hidden>
-        <section class="painel">
-            <div class="painel-cabeca">
-                <div>
-                    <h2>Usuários</h2>
-                    <p>Quem pode entrar no sistema do seu lava-jato e o que cada um pode fazer.</p>
-                </div>
-                <div class="cabeca-acoes">
-                    <button class="btn-acao" onclick="abrirUsuario()">Novo usuário</button>
-                </div>
-            </div>
-            <ul class="lista" id="listaUsuarios"></ul>
-        </section>
-    </main>
-
-    <!-- Recibo -->
-    <div id="modalRecibo" class="modal" role="dialog" aria-modal="true" aria-label="Recibo">
-        <div class="modal-content">
-            <button class="close no-print" onclick="fecharModal('modalRecibo')" aria-label="Fechar">&times;</button>
-            <div id="reciboConteudo"></div>
-            <div class="recibo-envio no-print" id="reciboEnvio"></div>
         </div>
-    </div>
+    </section>
 
-    <!-- Relatórios -->
-    <div id="modalRelatorio" class="modal" role="dialog" aria-modal="true" aria-label="Relatório">
-        <div class="modal-content largo">
-            <button class="close no-print" onclick="fecharModal('modalRelatorio')" aria-label="Fechar">&times;</button>
-            <div id="relatorioConteudo"></div>
-            <div class="modal-acoes no-print">
-                <button onclick="window.print()" class="btn-primary">Imprimir ou salvar PDF</button>
-                <button onclick="fecharModal('modalRelatorio')" class="btn-secondary">Fechar</button>
+    <section class="lp-secao cinza">
+        <div class="lp-wrap lp-passos">
+            <div>
+                <h2>Três passos no balcão</h2>
+                <ol>
+                    <li><div><h3>Digite a placa</h3><p>O sistema reconhece o carro e o cliente, ou cadastra os dois na hora.</p></div></li>
+                    <li><div><h3>Marque os serviços e o valor</h3><p>Lavagem simples, completa, com cera, higienização ou o que você escrever.</p></div></li>
+                    <li><div><h3>Envie o recibo</h3><p>O PDF com a sua logo chega no WhatsApp do cliente. Profissional, sem papel.</p></div></li>
+                </ol>
+            </div>
+            <div class="lp-recibo">
+                <div class="celular"><div><img src="img/recibo-pdf.jpg" alt="Recibo em PDF do GestarCar com a logo do lava-jato, a placa do carro, os serviços e o total" width="560" height="831"></div></div>
             </div>
         </div>
-    </div>
+    </section>
 
-    <!-- Dados do lava-jato -->
-    <div id="modalConfig" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloConfig">
-        <div class="modal-content">
-            <button class="close" onclick="fecharModal('modalConfig')" aria-label="Fechar">&times;</button>
-            <h3 id="tituloConfig">Dados do lava-jato</h3>
-            <p class="sub">Aparecem no topo do painel e nos recibos enviados aos clientes.</p>
-            <form id="configForm">
-                <div class="campo">
-                    <label for="inputNomeLavajato">Nome do lava-jato</label>
-                    <input type="text" id="inputNomeLavajato" required>
+    <section class="lp-secao" id="planos" style="padding-top:72px">
+        <div class="lp-wrap">
+            <h2>Planos simples, sem fidelidade</h2>
+            <p class="lp-intro">Comece com 15 dias grátis e tudo liberado. Usuários e atendimentos ilimitados em qualquer plano.</p>
+            <div class="lp-planos">
+                <div class="lp-plano">
+                    <h3>Mensal</h3>
+                    <div class="lp-preco">R$ 49,90 <small>/mês</small></div>
+                    <div class="lp-obs"></div>
+                    <ul>
+                        <li>Todos os recursos</li>
+                        <li>Usuários ilimitados</li>
+                        <li>Pix, boleto ou cartão</li>
+                        <li>Cancele quando quiser</li>
+                    </ul>
+                    <a class="lp-btn claro" href="login.html#criar">Começar teste grátis</a>
                 </div>
-                <div class="campo">
-                    <label for="inputTelefoneLavajato">Telefone ou WhatsApp do lava-jato</label>
-                    <input type="tel" id="inputTelefoneLavajato" placeholder="(85) 99999-9999">
+                <div class="lp-plano destaque">
+                    <h3>Anual</h3>
+                    <div class="lp-preco">R$ 499 <small>/ano</small></div>
+                    <div class="lp-obs">Dois meses de graça</div>
+                    <ul>
+                        <li>Tudo do plano mensal</li>
+                        <li>Equivale a R$ 41,58 por mês</li>
+                        <li>Um pagamento só no ano</li>
+                        <li>Preço garantido por 12 meses</li>
+                    </ul>
+                    <a class="lp-btn escuro" href="login.html#criar">Começar teste grátis</a>
                 </div>
-                <div class="campo">
-                    <label for="inputLogoFile">Logo</label>
-                    <div class="logo-preview" id="logoPreview"></div>
-                    <input type="file" id="inputLogoFile" accept="image/*">
+                <div class="lp-plano">
+                    <h3>Implantação no local</h3>
+                    <div class="lp-preco" style="font-size:2.2rem">Sob consulta</div>
+                    <div class="lp-obs"></div>
+                    <ul>
+                        <li>Visita ao seu lava-jato no Ceará</li>
+                        <li>Cadastro dos seus serviços e da logo</li>
+                        <li>Treinamento da equipe</li>
+                        <li>Opcional, pago uma vez</li>
+                    </ul>
+                    <a class="lp-btn claro" href="https://wa.me/5585991498043?text=Ol%C3%A1!%20Quero%20saber%20sobre%20a%20implanta%C3%A7%C3%A3o%20do%20GestarCar." target="_blank" rel="noopener">Falar no WhatsApp</a>
                 </div>
-                <button type="submit" class="btn-primary">Salvar alterações</button>
-            </form>
+            </div>
+            <p class="lp-garantia">Se a mensalidade atrasar, o acesso pausa, mas nenhum dado é apagado.</p>
         </div>
-    </div>
+    </section>
 
-    <!-- Minha senha -->
-    <div id="modalSenha" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloSenha">
-        <div class="modal-content">
-            <button class="close" onclick="fecharModal('modalSenha')" aria-label="Fechar">&times;</button>
-            <h3 id="tituloSenha">Trocar minha senha</h3>
-            <p class="sub">Depois de trocar, os outros aparelhos conectados com o seu usuário saem do sistema.</p>
-            <form id="senhaForm">
-                <div class="campo">
-                    <label for="senhaAtual">Senha atual</label>
-                    <input type="password" id="senhaAtual" required autocomplete="current-password">
-                </div>
-                <div class="campo">
-                    <label for="senhaNova">Nova senha</label>
-                    <input type="password" id="senhaNova" required minlength="6" autocomplete="new-password">
-                </div>
-                <div class="campo">
-                    <label for="senhaNova2">Repita a nova senha</label>
-                    <input type="password" id="senhaNova2" required minlength="6" autocomplete="new-password">
-                </div>
-                <button type="submit" class="btn-primary">Trocar senha</button>
-            </form>
+    <section class="lp-secao cinza" id="perguntas">
+        <div class="lp-wrap">
+            <h2>Dúvidas comuns</h2>
+            <div class="lp-faq">
+                <details><summary>Preciso instalar alguma coisa?</summary><p>Não. O GestarCar funciona no navegador do computador, do tablet ou do celular. É só entrar com o seu usuário e senha.</p></details>
+                <details><summary>Como funciona o teste grátis?</summary><p>Você cria a conta e usa tudo por 15 dias, sem cartão. Para continuar depois disso, escolha o plano mensal ou anual dentro do próprio sistema.</p></details>
+                <details><summary>Como o recibo chega no WhatsApp?</summary><p>Ao gerar a ordem de serviço, o botão "Enviar recibo no WhatsApp" abre a conversa com o número do cliente e a mensagem pronta, com o link do PDF. É só tocar em enviar. No celular também dá para mandar o arquivo PDF.</p></details>
+                <details><summary>Meus dados ficam seguros?</summary><p>Cada lava-jato tem um banco de dados separado, as senhas são guardadas criptografadas e a conexão é protegida (HTTPS). Seguimos a Lei Geral de Proteção de Dados; veja a <a href="privacidade.html">Política de privacidade</a>.</p></details>
+                <details><summary>E se eu atrasar a mensalidade?</summary><p>Você tem 3 dias de tolerância. Depois disso, o acesso fica pausado até o pagamento, mas nenhum dado é apagado. O administrador ainda consegue entrar para pagar ou exportar os dados.</p></details>
+                <details><summary>Posso cancelar quando quiser?</summary><p>Sim, sem multa e sem fidelidade. Você usa até o fim do período já pago.</p></details>
+            </div>
         </div>
-    </div>
+    </section>
 
-    <!-- Cliente -->
-    <div id="modalCliente" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloCliente">
-        <div class="modal-content largo">
-            <button class="close" onclick="fecharModal('modalCliente')" aria-label="Fechar">&times;</button>
-            <h3 id="tituloCliente">Novo cliente</h3>
-            <p class="sub" id="subCliente">Cadastre o cliente e os carros dele.</p>
-            <form id="clienteForm">
-                <input type="hidden" id="cId">
-                <div class="linha-2">
-                    <div class="campo">
-                        <label for="cNome">Nome</label>
-                        <input type="text" id="cNome" required>
-                    </div>
-                    <div class="campo">
-                        <label for="cTelefone">WhatsApp</label>
-                        <input type="tel" id="cTelefone" placeholder="(85) 99999-9999">
-                    </div>
-                </div>
-                <div class="linha-2">
-                    <div class="campo">
-                        <label for="cDocumento">CPF ou CNPJ (opcional)</label>
-                        <input type="text" id="cDocumento">
-                    </div>
-                    <div class="campo">
-                        <label for="cObs">Observações</label>
-                        <input type="text" id="cObs" placeholder="Prefere cera, carro com película…">
-                    </div>
-                </div>
-                <div class="bloco-titulo linha-titulo veic-titulo">
-                    <span>Veículos</span>
-                    <button type="button" class="btn-linha pequeno" onclick="adicionarLinhaVeiculo()">Adicionar veículo</button>
-                </div>
-                <div id="cVeiculos" class="veiculos"></div>
-                <div id="cHistorico"></div>
-                <div class="modal-acoes">
-                    <button type="submit" class="btn-primary" id="btnSalvarCliente">Salvar cliente</button>
-                    <button type="button" class="btn-secondary perigo" id="btnExcluirCliente" hidden onclick="excluirCliente()">Excluir</button>
-                </div>
-            </form>
+    <section class="lp-final">
+        <div class="lp-wrap">
+            <h2>Organize o seu lava-jato hoje</h2>
+            <p>15 dias grátis, com tudo liberado.</p>
+            <div class="lp-ctas">
+                <a class="lp-btn primario" href="login.html#criar">Criar minha conta</a>
+                <a class="lp-btn zap" href="https://wa.me/5585991498043?text=Ol%C3%A1!%20Quero%20conhecer%20o%20GestarCar." target="_blank" rel="noopener">Falar no WhatsApp</a>
+            </div>
         </div>
-    </div>
+    </section>
 
-    <!-- Usuário -->
-    <div id="modalUsuario" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloUsuario">
-        <div class="modal-content">
-            <button class="close" onclick="fecharModal('modalUsuario')" aria-label="Fechar">&times;</button>
-            <h3 id="tituloUsuario">Novo usuário</h3>
-            <p class="sub" id="subUsuario">A pessoa entra com o usuário e a senha que você definir aqui.</p>
-            <form id="usuarioForm">
-                <input type="hidden" id="uId">
-                <div class="campo">
-                    <label for="uNome">Nome da pessoa</label>
-                    <input type="text" id="uNome" required>
-                </div>
-                <div class="campo">
-                    <label for="uUsuario">Usuário para entrar</label>
-                    <input type="text" id="uUsuario" required pattern="[a-z0-9._\-]{3,30}" autocapitalize="none" spellcheck="false" placeholder="joao">
-                </div>
-                <div class="campo">
-                    <label for="uSenha" id="uSenhaLabel">Senha</label>
-                    <input type="password" id="uSenha" minlength="6" autocomplete="new-password">
-                </div>
-                <div class="campo">
-                    <p class="rotulo">Tipo de acesso</p>
-                    <div class="tipo-acesso">
-                        <label><input type="radio" name="uPerfil" value="usuario" checked> Funcionário <small>Só o que você marcar abaixo</small></label>
-                        <label><input type="radio" name="uPerfil" value="admin"> Administrador <small>Pode tudo</small></label>
-                    </div>
-                </div>
-                <fieldset class="permissoes" id="uPermissoes">
-                    <legend>Pode</legend>
-                </fieldset>
-                <label class="check-linha" id="uAtivoLinha" hidden><input type="checkbox" id="uAtivo"> Usuário ativo</label>
-                <button type="submit" class="btn-primary" id="btnSalvarUsuario">Criar usuário</button>
-            </form>
+    <footer class="lp-rodape">
+        <div class="lp-wrap">
+            <span>GestarCar · desenvolvido pela Concordia Informática, Eusébio – CE</span>
+            <span><a href="termos.html">Termos de uso</a> · <a href="privacidade.html">Privacidade</a> · <a href="login.html">Entrar</a></span>
         </div>
-    </div>
+    </footer>
 
-    <div class="toast-area" id="toastArea" aria-live="polite"></div>
-
-    <script src="script.js"></script>
+    <script>
+        // A placa "digita" GESTAR uma vez, como no balcão
+        (function () {
+            const el = document.getElementById('placaHero');
+            const placa = el.parentElement;
+            const texto = 'GESTAR';
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = texto; placa.classList.add('pronta'); return; }
+            let i = 0;
+            const t = setInterval(() => {
+                el.textContent = texto.slice(0, ++i);
+                if (i === texto.length) { clearInterval(t); setTimeout(() => placa.classList.add('pronta'), 900); }
+            }, 160);
+        })();
+        // Já logado? O botão "Entrar" leva direto ao painel
+        if (localStorage.getItem('gestarcar_token')) {
+            document.querySelectorAll('a[href="login.html"]').forEach(a => { a.href = 'painel.html'; a.textContent = 'Abrir o painel'; });
+        }
+    </script>
 </body>
 </html>

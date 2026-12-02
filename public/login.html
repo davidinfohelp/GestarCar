@@ -16,7 +16,7 @@
             <div class="placa-mini"><span>GESTAR</span></div>
         </div>
         <h1>GestarCar</h1>
-        <p>Gestão para lava-jatos</p>
+        <p>Gestão para lava-jatos · <a href="/">conheça os planos</a></p>
 
         <div class="login-abas" role="tablist">
             <button role="tab" id="abaEntrar" aria-selected="true" aria-controls="loginForm">Entrar</button>
@@ -66,14 +66,20 @@
                     <input type="password" id="cSenha2" required minlength="6" autocomplete="new-password">
                 </div>
             </div>
+            <label class="check-linha aceite">
+                <input type="checkbox" id="cAceite" required>
+                <span>Li e aceito os <a href="termos.html" target="_blank">Termos de uso</a> e a <a href="privacidade.html" target="_blank">Política de privacidade</a>.</span>
+            </label>
+            <p class="login-nota-teste">15 dias grátis, com tudo liberado. Não pede cartão.</p>
             <button type="submit" class="btn-primary" id="btnCriar">Criar conta e entrar</button>
         </form>
+        <p class="login-legal"><a href="termos.html">Termos de uso</a> · <a href="privacidade.html">Privacidade</a></p>
     </main>
 
     <script>
         const erroBox = document.getElementById('loginErro');
         const TOKEN_KEY = 'gestarcar_token';
-        if (localStorage.getItem(TOKEN_KEY)) window.location.replace('index.html');
+        if (localStorage.getItem(TOKEN_KEY)) window.location.replace('painel.html');
 
         function mostrarErro(msg) {
             erroBox.textContent = msg;
@@ -119,7 +125,7 @@
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(data.error || 'Não foi possível concluir. Tente de novo.');
                 localStorage.setItem(TOKEN_KEY, data.token);
-                window.location.replace('index.html');
+                window.location.replace('painel.html');
             } catch (err) {
                 mostrarErro(err.message === 'Failed to fetch'
                     ? 'Sem conexão com o servidor. Verifique a internet e tente de novo.'
@@ -142,12 +148,16 @@
             if (document.getElementById('cSenha').value !== document.getElementById('cSenha2').value) {
                 return mostrarErro('As duas senhas não são iguais.');
             }
+            if (!document.getElementById('cAceite').checked) {
+                return mostrarErro('Para criar a conta, leia e aceite os Termos de uso e a Política de privacidade.');
+            }
             enviar('/api/cadastro', {
                 empresa_nome: document.getElementById('cEmpresa').value.trim(),
                 telefone: fone.value.trim(),
                 nome: document.getElementById('cNomeAdm').value.trim(),
                 usuario: cUsuario.value.trim(),
-                senha: document.getElementById('cSenha').value
+                senha: document.getElementById('cSenha').value,
+                aceite_termos: document.getElementById('cAceite').checked
             }, document.getElementById('btnCriar'), 'Criando o seu banco de dados…');
         });
     </script>

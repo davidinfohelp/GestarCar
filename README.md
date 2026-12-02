@@ -15,6 +15,25 @@ Sistema de gestão para lava-jatos: ordens de serviço, recibo em PDF enviado pe
   - alterar nome, telefone e logo
 - Cada pessoa troca a própria senha em **menu do usuário → Trocar minha senha**. O administrador também pode definir uma senha nova para um funcionário.
 
+## Assinatura e cobrança
+
+- Toda conta nova tem **15 dias grátis**. Depois, plano **mensal (R$ 49,90)** ou **anual (R$ 499)**.
+- Assinatura vencida: o acesso pausa após **3 dias de tolerância**. Nada é apagado; o administrador ainda entra para pagar ou exportar os dados.
+- Com o Asaas configurado, o administrador assina dentro do sistema (menu do usuário → Assinatura) e paga por Pix, boleto ou cartão. O pagamento libera o acesso sozinho (webhook).
+- Sem o Asaas, você registra os pagamentos no **painel master** (`/master.html`).
+
+Valores e prazos podem ser mudados por variáveis: `PRECO_MENSAL`, `PRECO_ANUAL`, `DIAS_TESTE`, `TOLERANCIA_DIAS`, `CONTATO_WHATSAPP`.
+
+## Painel master (`/master.html`)
+
+Lista todos os lava-jatos com situação, uso e cadastro. Ações: **+1 mês**, **+12 meses** (registra pagamento manual), **+7 dias de teste**, **Suspender/Reativar** e **Excluir** (definitivo, pede o nome do lava-jato). A senha é a variável `MASTER_SENHA`.
+
+## LGPD
+
+- Aceite obrigatório dos [Termos de uso](public/termos.html) e da [Política de privacidade](public/privacidade.html) no cadastro (data guardada).
+- Exportação de clientes e OS em CSV (Dados do lava-jato → Exportar meus dados), disponível mesmo com a assinatura vencida.
+- Exclusão definitiva pelo painel master (prevista 90 dias após o cancelamento).
+
 ## Recibo no WhatsApp
 
 Ao gerar a OS, o recibo abre com o botão **Enviar recibo no WhatsApp**. Ele abre a conversa com o número do cliente e a mensagem pronta, com o link do PDF. O link é secreto (token aleatório), então só quem recebe a mensagem consegue abrir. No celular aparece também **Compartilhar arquivo PDF**, que manda o próprio arquivo.
@@ -68,7 +87,24 @@ Em **Settings**, confira:
 
 Depois, faça **Manual Deploy → Deploy latest commit**. Para confirmar, abra `https://gestarcar.onrender.com/health`. Deve aparecer `"banco":"turso"`.
 
-### 3. Manter acordado (cron-job.org)
+### 3. Cobrança automática (Asaas)
+
+1. Crie a conta em https://www.asaas.com e conclua a aprovação dos documentos.
+2. Em **Integrações → Chaves de API**, gere a chave de produção.
+3. Em **Integrações → Webhooks**, crie um webhook:
+   - URL: `https://gestarcar.onrender.com/webhooks/asaas`
+   - Token de autenticação: um texto aleatório de 32 a 255 caracteres (pode usar o botão "Generate" do Render e copiar o mesmo valor)
+   - Eventos: `PAYMENT_CONFIRMED`, `PAYMENT_RECEIVED`, `PAYMENT_OVERDUE`, `PAYMENT_REFUNDED`
+4. No Render, em Environment:
+
+| Variável | Valor |
+|---|---|
+| `ASAAS_API_KEY` | chave de API do Asaas |
+| `ASAAS_WEBHOOK_TOKEN` | o mesmo token do webhook |
+| `ASAAS_AMBIENTE` | `producao` (ou `sandbox` para testes) |
+| `MASTER_SENHA` | senha forte para o painel master |
+
+### 4. Manter acordado (cron-job.org)
 
 1. Crie a conta grátis em https://cron-job.org
 2. **Create cronjob** → URL `https://gestarcar.onrender.com/health` → a cada **10 minutos**.

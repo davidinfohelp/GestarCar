@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const path = require('path');
 const bancos = require('./lib/db');
 const { gerarReciboPDF } = require('./lib/pdf');
+const assinatura = require('./lib/assinatura');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -161,9 +162,22 @@ const autenticar = wrap(async (req, res, next) => {
     req.usuario = u;
     req.permissoes = permissoesDe(u);
     req.tokenHash = sha256(token);
+    req.empresa = await bancos.master().get('SELECT * FROM empresas WHERE id = ?', [u.empresa_id]);
+    req.assinatura = assinatura.situacao(req.empresa);
+
+    // Assinatura vencida: só deixa ver a situação, pagar, sair, trocar senha e exportar os dados
+    const livres = ['/me', '/logout', '/me/senha'];
+    if (!req.assinatura.liberada && !livres.includes(req.path) && !req.path.startsWith('/assinatura') && !req.path.startsWith('/exportar')) {
+        throw new ErroHttp(402, req.assinatura.status === 'bloqueada_manual'
+            ? 'O acesso deste lava-jato está suspenso. Fale com a Concordia Informática.'
+            : 'A assinatura do GestarCar venceu. Renove para continuar usando; seus dados estão guardados.');
+    }
     req.db = await bancos.bancoDaEmpresa(u.empresa_id); // banco exclusivo da empresa
     next();
 });
+
+const soAdmin = (req, res, next) => req.usuario.perfil === 'admin' ? next()
+    : next(new ErroHttp(403, 'Só o administrador do lava-jato pode fazer isso.'));
 
 const exige = (perm) => (req, res, next) => {
     if (!req.permissoes.includes(perm)) {
@@ -190,13 +204,17 @@ app.post('/api/cadastro', wrap(async (req, res) => {
     if (nome.length < 2) throw new ErroHttp(400, 'Informe o seu nome.');
     if (!validaUsuario(usuario)) throw new ErroHttp(400, 'O usuário deve ter de 3 a 30 caracteres: letras minúsculas, números, ponto, hífen ou sublinhado.');
     if (!validaSenha(senha)) throw new ErroHttp(400, 'A senha precisa ter pelo menos 6 caracteres.');
+    if (req.body.aceite_termos !== true) throw new ErroHttp(400, 'Para criar a conta, leia e aceite os Termos de uso e a Política de privacidade.');
 
     const m = bancos.master();
     if (await m.get('SELECT id FROM usuarios WHERE usuario = ?', [usuario])) {
         throw new ErroHttp(409, `O usuário "${usuario}" já existe. Escolha outro, por exemplo "${usuario}.${digitos(Date.now()).slice(-3)}".`);
     }
 
-    const emp = await m.run('INSERT INTO empresas (nome, criado_em) VALUES (?, ?)', [empresaNome, agoraISO()]);
+    const agora = agoraISO();
+    const testeAte = new Date(Date.now() + assinatura.CONFIG.diasTeste * 86400000).toISOString();
+    const emp = await m.run('INSERT INTO empresas (nome, criado_em, teste_ate, aceite_termos_em) VALUES (?, ?, ?, ?)',
+        [empresaNome, agora, testeAte, agora]);
     let banco;
     try {
         banco = await bancos.criarBancoEmpresa(emp.lastId);
@@ -275,6 +293,7 @@ api.get('/me', wrap(async (req, res) => {
     res.json({
         usuario: dadosPublicosUsuario(req.usuario),
         empresa: cfg || { nome_lavajato: 'Lava-jato' },
+        assinatura: req.assinatura,
         permissoes_disponiveis: PERMISSOES
     });
 }));
@@ -604,7 +623,184 @@ api.get('/relatorio/:tipo', exige('relatorios'), wrap(async (req, res) => {
     res.json({ resumo, itens: itens.map(i => ({ ...i, placa: fmtPlaca(i.placa) })) });
 }));
 
+/* ---------- Assinatura ---------- */
+
+api.get('/assinatura', wrap(async (req, res) => {
+    const pagamentos = req.usuario.perfil === 'admin'
+        ? await bancos.master().all('SELECT id, valor, status, vencimento, link FROM pagamentos WHERE empresa_id = ? ORDER BY vencimento DESC LIMIT 24', [req.empresa.id])
+        : [];
+    res.json({ ...req.assinatura, cpf_cnpj: req.usuario.perfil === 'admin' ? req.empresa.cpf_cnpj : null, email: req.usuario.perfil === 'admin' ? req.empresa.email : null, pagamentos });
+}));
+
+api.post('/assinatura/assinar', soAdmin, wrap(async (req, res) => {
+    const cfg = await req.db.get('SELECT telefone FROM config WHERE id = 1');
+    const r = await assinatura.assinar(req.empresa, {
+        plano: req.body.plano,
+        cpfCnpj: req.body.cpf_cnpj,
+        email: so(req.body.email),
+        nome: so(req.body.nome_cobranca) || req.empresa.nome,
+        telefone: cfg?.telefone
+    });
+    res.json(r);
+}));
+
+api.post('/assinatura/sincronizar', wrap(async (req, res) => {
+    await assinatura.sincronizar(req.empresa);
+    const emp = await bancos.master().get('SELECT * FROM empresas WHERE id = ?', [req.empresa.id]);
+    res.json(assinatura.situacao(emp));
+}));
+
+api.post('/assinatura/cancelar', soAdmin, wrap(async (req, res) => {
+    await assinatura.cancelar(req.empresa);
+    res.json({ ok: true });
+}));
+
+/* ---------- Exportar dados (LGPD: portabilidade) ---------- */
+
+function csv(linhas, colunas) {
+    const cel = (v) => {
+        const t = v === null || v === undefined ? '' : String(v);
+        return /[";\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+    };
+    return '\uFEFF' + [colunas.map(c => c[1]).join(';'), ...linhas.map(l => colunas.map(c => cel(l[c[0]])).join(';'))].join('\r\n');
+}
+
+api.get('/exportar/clientes.csv', soAdmin, wrap(async (req, res) => {
+    const db = await bancos.bancoDaEmpresa(req.empresa.id);
+    const linhas = await db.all(`SELECT c.id, c.nome, c.telefone, c.documento, c.observacoes, c.criado_em,
+        (SELECT group_concat(COALESCE(v.placa,'') || ' ' || COALESCE(v.marca,'') || ' ' || COALESCE(v.modelo,''), ' | ') FROM veiculos v WHERE v.cliente_id = c.id) AS veiculos
+        FROM clientes c ORDER BY c.nome`);
+    res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="clientes.csv"' });
+    res.send(csv(linhas, [['id','ID'],['nome','Nome'],['telefone','Telefone'],['documento','CPF/CNPJ'],['veiculos','Veículos'],['observacoes','Observações'],['criado_em','Cadastrado em']]));
+}));
+
+api.get('/exportar/os.csv', soAdmin, wrap(async (req, res) => {
+    const db = await bancos.bancoDaEmpresa(req.empresa.id);
+    const linhas = (await db.all('SELECT * FROM os ORDER BY id')).map(o => ({ ...o, data: fmtDataBR(o.data_criacao), valor_br: String(o.valor).replace('.', ',') }));
+    res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="ordens-de-servico.csv"' });
+    res.send(csv(linhas, [['id','OS'],['data','Data'],['cliente_nome','Cliente'],['cliente_fone','Telefone'],['placa','Placa'],['marca','Marca'],['modelo','Modelo'],['servico','Serviço'],['valor_br','Valor'],['operador','Atendente']]));
+}));
+
 app.use('/api', api);
+
+/* =========================================================
+   Webhook do Asaas (pagamentos)
+   ========================================================= */
+
+app.post('/webhooks/asaas', wrap(async (req, res) => {
+    const esperado = assinatura.CONFIG.asaasWebhookToken;
+    const recebido = req.get('asaas-access-token') || '';
+    const a = crypto.createHash('sha256').update(recebido).digest();
+    const b = crypto.createHash('sha256').update(esperado).digest();
+    if (!esperado || !crypto.timingSafeEqual(a, b)) return res.status(401).json({ error: 'Token inválido.' });
+    try {
+        const r = await assinatura.processarWebhook(req.body);
+        if (r.creditou) console.log(`Pagamento confirmado para a empresa ${r.empresaId}.`);
+    } catch (e) {
+        console.error('Erro ao processar webhook do Asaas:', e.message);
+        return res.status(500).json({ error: 'Falha ao processar.' }); // o Asaas tenta de novo
+    }
+    res.json({ received: true });
+}));
+
+/* =========================================================
+   Painel master (dono do GestarCar)
+   ========================================================= */
+
+const MASTER_SENHA = process.env.MASTER_SENHA || '';
+
+function tokenMaster(exp) {
+    return crypto.createHmac('sha256', MASTER_SENHA).update('master:' + exp).digest('hex');
+}
+
+const autenticarMaster = (req, res, next) => {
+    if (!MASTER_SENHA) return next(new ErroHttp(503, 'Configure a variável MASTER_SENHA no Render para usar o painel master.'));
+    const t = (req.get('authorization') || '').replace(/^Bearer /, '');
+    const [exp, sig] = t.split('.');
+    if (!exp || !sig || Number(exp) < Date.now()) return next(new ErroHttp(401, 'Entre no painel master.'));
+    const ok = Buffer.from(sig, 'hex');
+    const esperado = Buffer.from(tokenMaster(exp), 'hex');
+    if (ok.length !== esperado.length || !crypto.timingSafeEqual(ok, esperado)) return next(new ErroHttp(401, 'Entre no painel master.'));
+    next();
+};
+
+app.post('/api-master/login', wrap(async (req, res) => {
+    if (!MASTER_SENHA) throw new ErroHttp(503, 'Configure a variável MASTER_SENHA no Render para usar o painel master.');
+    checaTentativas('master:' + req.ip);
+    const dada = Buffer.from(sha256(String(req.body.senha || '')), 'hex');
+    const certa = Buffer.from(sha256(MASTER_SENHA), 'hex');
+    if (!crypto.timingSafeEqual(dada, certa)) { registraFalha('master:' + req.ip); throw new ErroHttp(401, 'Senha incorreta.'); }
+    const exp = Date.now() + 12 * 3600000;
+    res.json({ token: `${exp}.${tokenMaster(exp)}` });
+}));
+
+app.get('/api-master/empresas', autenticarMaster, wrap(async (req, res) => {
+    const m = bancos.master();
+    const empresas = await m.all('SELECT * FROM empresas ORDER BY id DESC');
+    const usuarios = await m.all(`SELECT empresa_id, COUNT(*) AS n, MAX(CASE WHEN perfil = 'admin' THEN usuario END) AS admin FROM usuarios GROUP BY empresa_id`);
+    const umap = Object.fromEntries(usuarios.map(u => [u.empresa_id, u]));
+    const lista = await Promise.all(empresas.map(async (e) => {
+        let os = null, ultima = null, telefone = null;
+        try {
+            const db = await bancos.bancoDaEmpresa(e.id);
+            const r = await db.get('SELECT COUNT(*) AS n, MAX(data_criacao) AS ultima FROM os');
+            const cfg = await db.get('SELECT telefone FROM config WHERE id = 1');
+            os = r?.n ?? 0; ultima = r?.ultima ?? null; telefone = cfg?.telefone || null;
+        } catch { /* banco indisponível */ }
+        return {
+            id: e.id, nome: e.nome, criado_em: e.criado_em, telefone, email: e.email,
+            usuarios: umap[e.id]?.n || 0, admin: umap[e.id]?.admin || null,
+            os, ultima_os: ultima, bloqueada: !!e.bloqueada,
+            assinatura_asaas: !!e.asaas_subscription_id,
+            ...assinatura.situacao(e)
+        };
+    }));
+    const receitaMes = await m.get(`SELECT COALESCE(SUM(valor), 0) AS total FROM pagamentos WHERE creditado = 1 AND vencimento >= ?`,
+        [new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)]);
+    res.json({ empresas: lista, cobranca_automatica: assinatura.asaasAtivo(), receita_30_dias: receitaMes.total, planos: assinatura.PLANOS });
+}));
+
+app.put('/api-master/empresas/:id', autenticarMaster, wrap(async (req, res) => {
+    const m = bancos.master();
+    const e = await m.get('SELECT * FROM empresas WHERE id = ?', [Number(req.params.id)]);
+    if (!e) throw new ErroHttp(404, 'Empresa não encontrada.');
+    const { acao } = req.body;
+    if (acao === 'liberar_meses') {
+        const meses = Math.max(1, Math.min(24, Number(req.body.meses) || 1));
+        const base = [e.pago_ate, new Date().toISOString()].sort().pop();
+        await m.run('UPDATE empresas SET pago_ate = ?, bloqueada = 0 WHERE id = ?', [assinatura.somarMeses(base, meses), e.id]);
+        if (req.body.valor) {
+            await m.run('INSERT INTO pagamentos (id, empresa_id, valor, status, vencimento, creditado, atualizado_em) VALUES (?, ?, ?, ?, ?, 1, ?)',
+                ['manual-' + crypto.randomBytes(6).toString('hex'), e.id, Number(req.body.valor), 'RECEIVED_IN_CASH', new Date().toISOString().slice(0, 10), new Date().toISOString()]);
+        }
+    } else if (acao === 'estender_teste') {
+        const dias = Math.max(1, Math.min(90, Number(req.body.dias) || 7));
+        const base = [e.teste_ate, new Date().toISOString()].sort().pop();
+        await m.run('UPDATE empresas SET teste_ate = ?, bloqueada = 0 WHERE id = ?', [new Date(new Date(base).getTime() + dias * 86400000).toISOString(), e.id]);
+    } else if (acao === 'bloquear') {
+        await m.run('UPDATE empresas SET bloqueada = 1 WHERE id = ?', [e.id]);
+    } else if (acao === 'excluir') {
+        // LGPD: exclusão definitiva (ex.: 90 dias após o cancelamento). Exige digitar o nome.
+        if (so(req.body.confirmar_nome) !== e.nome) throw new ErroHttp(400, 'Para excluir, digite o nome exato do lava-jato.');
+        if (e.asaas_subscription_id) await assinatura.cancelar(e).catch(() => {});
+        const ids = (await m.all('SELECT id FROM usuarios WHERE empresa_id = ?', [e.id])).map(u => u.id);
+        for (const id of ids) await m.run('DELETE FROM sessoes WHERE usuario_id = ?', [id]);
+        await m.run('DELETE FROM usuarios WHERE empresa_id = ?', [e.id]);
+        await m.run('DELETE FROM pagamentos WHERE empresa_id = ?', [e.id]);
+        await m.run('DELETE FROM empresas WHERE id = ?', [e.id]);
+        bancos.esquecerEmpresa(e.id);
+        await bancos.removerBancoEmpresa(e.db_nome, e.db_url);
+        return res.json({ excluida: true });
+    } else if (acao === 'desbloquear') {
+        await m.run('UPDATE empresas SET bloqueada = 0 WHERE id = ?', [e.id]);
+    } else {
+        throw new ErroHttp(400, 'Ação desconhecida.');
+    }
+    const atual = await m.get('SELECT * FROM empresas WHERE id = ?', [e.id]);
+    res.json(assinatura.situacao(atual));
+}));
+
+app.use('/api-master', (req, res) => res.status(404).json({ error: 'Rota não encontrada.' }));
 
 /* =========================================================
    Erros

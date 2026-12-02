@@ -12,6 +12,7 @@ let permsDisponiveis = {};
 let listaCompleta = [];
 let ultimoIdCriado = null;
 let logoNova = undefined;      // undefined = não mexeu na logo
+let assin = null;              // situação da assinatura
 
 /* ---------- Utilidades ---------- */
 
@@ -79,6 +80,10 @@ async function api(rota, opcoes = {}) {
         window.location.replace('login.html');
         throw new Error('Sessão encerrada');
     }
+    if (res.status === 402) {
+        mostrarBloqueio();
+        throw new Error(data?.error || 'Assinatura vencida.');
+    }
     if (!res.ok) throw new Error(data?.error || 'Algo deu errado. Tente de novo.');
     return data;
 }
@@ -91,6 +96,7 @@ async function iniciar() {
         eu = me.usuario;
         empresa = me.empresa;
         permsDisponiveis = me.permissoes_disponiveis;
+        assin = me.assinatura;
     } catch (e) {
         if (e.message !== 'Sessão encerrada') toast(e.message, 'erro');
         return;
@@ -100,6 +106,8 @@ async function iniciar() {
     $('userPerfil').textContent = eu.perfil === 'admin' ? 'Administrador' : 'Funcionário';
     aplicarEmpresa();
     aplicarPermissoes();
+    aplicarAssinatura();
+    if (assin && !assin.liberada) return mostrarBloqueio();
 
     if (pode('relatorios')) { $('adminPanel').style.display = 'block'; atualizarCaixaHoje(); }
     if (pode('os')) carregarListaOS();
@@ -760,6 +768,7 @@ function abrirModalConfig() {
     $('inputLogoFile').value = '';
     logoNova = undefined;
     renderPreviewLogo(empresa.logo_url);
+    $('blocoExportar').hidden = !souAdmin();
     abrirModal('modalConfig');
 }
 
@@ -798,6 +807,203 @@ $('configForm').addEventListener('submit', async (e) => {
         toast('Dados do lava-jato salvos.');
     } catch (err) { toast(err.message, 'erro'); }
 });
+
+/* =========================================================
+   Assinatura
+   ========================================================= */
+
+const souAdmin = () => eu && eu.perfil === 'admin';
+const fmtDiaLongo = (iso) => iso ? new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' }) : '';
+const STATUS_ROTULO = { teste: 'Teste grátis', ativa: 'Ativa', carencia: 'Pagamento pendente', vencida: 'Vencida', bloqueada_manual: 'Suspensa' };
+const STATUS_PG = { PENDING: 'Aguardando pagamento', OVERDUE: 'Vencida', RECEIVED: 'Paga', CONFIRMED: 'Paga', RECEIVED_IN_CASH: 'Paga', REFUNDED: 'Estornada' };
+
+function aplicarAssinatura() {
+    if (!assin) return;
+    $('menuAssinatura').hidden = !souAdmin();
+    const faixa = $('faixaAssinatura');
+    const d = assin.dias_restantes;
+    let texto = '', alerta = false, mostrar = true;
+    if (assin.status === 'teste') {
+        texto = d <= 1 ? 'Seu teste grátis termina hoje.' : `Teste grátis: faltam ${d} dias (até ${fmtDiaLongo(assin.ate)}).`;
+        alerta = d <= 3;
+        if (assin.assinatura_ativa) texto += ' Assinatura já contratada: a cobrança começa no fim do teste.';
+    } else if (assin.status === 'carencia') {
+        texto = `Pagamento pendente. O acesso continua por mais ${d} dia${d === 1 ? '' : 's'}.`;
+        alerta = true;
+    } else if (assin.status === 'ativa' && d <= 5 && !assin.assinatura_ativa) {
+        texto = `Sua assinatura vence em ${fmtDiaLongo(assin.ate)}.`;
+        alerta = true;
+    } else {
+        mostrar = false;
+    }
+    faixa.hidden = !mostrar;
+    faixa.classList.toggle('alerta', alerta);
+    $('faixaTexto').textContent = texto;
+    $('faixaBotao').hidden = !souAdmin() || (assin.assinatura_ativa && assin.status === 'teste');
+    $('faixaBotao').textContent = assin.assinatura_ativa ? 'Ver cobrança' : 'Escolher plano';
+}
+
+function htmlPlanos(sel = 'mensal') {
+    const p = assin.planos;
+    const economia = Math.round(p.mensal.valor * 12 - p.anual.valor);
+    return `<div class="planos" role="radiogroup" aria-label="Plano">
+        <label class="plano"><input type="radio" name="plano" value="mensal" ${sel === 'mensal' ? 'checked' : ''}>
+            <strong>Mensal</strong><div class="preco">${fmtValor(p.mensal.valor)} <small>/mês</small></div>
+            <span class="texto-suave">Cancele quando quiser</span></label>
+        <label class="plano"><input type="radio" name="plano" value="anual" ${sel === 'anual' ? 'checked' : ''}>
+            <strong>Anual</strong><div class="preco">${fmtValor(p.anual.valor)} <small>/ano</small></div>
+            <em>Economia de ${fmtValor(economia)}</em></label>
+    </div>`;
+}
+
+function renderAssinatura(alvo, dados) {
+    const el = $(alvo);
+    const pill = `<span class="status-pill ${dados.status}">${STATUS_ROTULO[dados.status] || dados.status}</span>`;
+    let quando = '';
+    if (dados.status === 'teste') quando = `até ${fmtDiaLongo(dados.teste_ate)}`;
+    else if (dados.status === 'ativa') quando = `pago até ${fmtDiaLongo(dados.pago_ate)}`;
+    else if (dados.status === 'carencia') quando = `acesso até ${fmtDiaLongo(dados.ate)}`;
+    const zap = `https://wa.me/${dados.contato_whatsapp}?text=${encodeURIComponent('Olá! Quero assinar o GestarCar para o ' + empresa.nome_lavajato + '.')}`;
+
+    if (!souAdmin()) {
+        el.innerHTML = `<div class="status-assinatura">${pill}<span>${quando}</span></div>
+            <p class="texto-suave" style="margin-top:12px">Só o administrador do lava-jato pode renovar a assinatura. Avise o responsável; os dados continuam guardados.</p>
+            <div class="modal-acoes"><button class="btn-secondary" onclick="logout()">Sair</button></div>`;
+        return;
+    }
+
+    const pendente = (dados.pagamentos || []).find(p => ['PENDING', 'OVERDUE'].includes(p.status) && p.link);
+    const historico = (dados.pagamentos || []).length ? `<p class="bloco-titulo" style="margin-top:18px">Cobranças</p>
+        <ul class="lista-pagamentos">${dados.pagamentos.map(p => `<li>
+            <span>${p.vencimento ? new Date(p.vencimento + 'T12:00:00').toLocaleDateString('pt-BR') : ''} · ${fmtValor(p.valor)}</span>
+            <span>${p.link && ['PENDING', 'OVERDUE'].includes(p.status) ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">Pagar</a>` : esc(STATUS_PG[p.status] || p.status)}</span>
+        </li>`).join('')}</ul>` : '';
+
+    let corpo;
+    if (!dados.cobranca_automatica) {
+        corpo = `${htmlPlanos()}
+            <p class="texto-suave">Para assinar, fale com a Concordia Informática pelo WhatsApp. A liberação é feita no mesmo dia.</p>
+            <a class="btn-whatsapp" style="margin-top:12px" href="${zap}" target="_blank" rel="noopener">Falar no WhatsApp</a>`;
+    } else if (dados.assinatura_ativa) {
+        corpo = `<p class="texto-suave" style="margin-top:10px">Plano ${dados.plano === 'anual' ? 'anual' : 'mensal'}, renovado automaticamente.
+            ${pendente ? 'Há uma cobrança aguardando pagamento.' : ''}</p>
+            ${pendente ? `<a class="btn-primary" style="display:block;text-align:center;text-decoration:none;margin-top:14px" href="${esc(pendente.link)}" target="_blank" rel="noopener">Pagar agora (Pix, boleto ou cartão)</a>` : ''}
+            <div class="modal-acoes" style="margin-top:10px">
+                <button class="btn-secondary" onclick="sincronizarAssinatura()">Já paguei: atualizar</button>
+            </div>
+            ${historico}
+            <p style="margin-top:16px"><button class="link-acao" onclick="trocarPlano()">Trocar de plano</button> ·
+            <button class="link-acao perigo" onclick="cancelarAssinatura()">Cancelar assinatura</button></p>`;
+    } else {
+        corpo = `${htmlPlanos()}
+            <form id="formAssinar" onsubmit="event.preventDefault(); assinarPlano()">
+                <div class="campo"><label for="aNome">Nome ou razão social para a cobrança</label>
+                    <input type="text" id="aNome" required value="${esc(empresa.nome_lavajato)}"></div>
+                <div class="linha-2">
+                    <div class="campo"><label for="aDoc">CPF ou CNPJ</label>
+                        <input type="text" id="aDoc" required inputmode="numeric" value="${esc(dados.cpf_cnpj || '')}"></div>
+                    <div class="campo"><label for="aEmail">E-mail para receber as cobranças</label>
+                        <input type="email" id="aEmail" required value="${esc(dados.email || '')}"></div>
+                </div>
+                <p class="texto-suave">${dados.status === 'teste' ? `A primeira cobrança vence em ${fmtDiaLongo(dados.teste_ate)}, quando o teste acaba. ` : ''}Você paga por Pix, boleto ou cartão na página segura do Asaas. A liberação é automática.</p>
+                <button type="submit" class="btn-primary" id="btnAssinar">Assinar e pagar</button>
+            </form>${historico}`;
+    }
+    el.innerHTML = `<div class="status-assinatura">${pill}<span>${quando}</span></div>${corpo}`;
+}
+
+async function abrirAssinatura() {
+    try {
+        const dados = await api('/assinatura');
+        assin = { ...assin, ...dados };
+        renderAssinatura('assinaturaConteudo', dados);
+        abrirModal('modalAssinatura');
+    } catch (err) { toast(err.message, 'erro'); }
+}
+
+async function mostrarBloqueio() {
+    if (!$('bloqueio').hidden) return;
+    $('bloqueio').hidden = false;
+    try {
+        const dados = await api('/assinatura');
+        assin = { ...assin, ...dados };
+        $('bloqueio').querySelector('h3').textContent = dados.status === 'bloqueada_manual' ? 'Acesso suspenso' : 'Assinatura vencida';
+        renderAssinatura('bloqueioConteudo', dados);
+        $('bloqueioConteudo').insertAdjacentHTML('afterbegin',
+            `<p class="texto-suave">Seus clientes, ordens de serviço e relatórios continuam guardados. ${souAdmin() ? 'Escolha um plano para voltar a usar.' : ''}</p>`);
+        if (souAdmin()) $('bloqueioConteudo').insertAdjacentHTML('beforeend',
+            `<hr class="separador"><p class="texto-suave">Quer levar seus dados? <button class="link-acao" onclick="exportar('clientes')">Baixar clientes</button> · <button class="link-acao" onclick="exportar('os')">Baixar ordens de serviço</button> · <button class="link-acao" onclick="logout()">Sair</button></p>`);
+    } catch { /* sem rede */ }
+}
+
+function docValido(d) { const n = d.replace(/\D/g, ''); return n.length === 11 || n.length === 14; }
+
+async function assinarPlano() {
+    const plano = document.querySelector('input[name="plano"]:checked')?.value;
+    if (!docValido($('aDoc').value)) return toast('Informe um CPF (11 números) ou CNPJ (14 números).', 'erro');
+    const btn = $('btnAssinar');
+    btn.disabled = true; btn.textContent = 'Gerando a cobrança…';
+    // abre a aba antes da chamada para o navegador não bloquear
+    const aba = window.open('about:blank', '_blank');
+    try {
+        const r = await api('/assinatura/assinar', { method: 'POST', body: {
+            plano, cpf_cnpj: $('aDoc').value, email: $('aEmail').value.trim(), nome_cobranca: $('aNome').value.trim()
+        } });
+        if (r.link && aba) aba.location.href = r.link; else if (aba) aba.close();
+        toast('Assinatura criada. Pague a cobrança na página do Asaas.');
+        const dados = await api('/assinatura');
+        assin = { ...assin, ...dados };
+        aplicarAssinatura();
+        if (!$('bloqueio').hidden) { $('bloqueio').hidden = true; mostrarBloqueio(); }
+        else renderAssinatura('assinaturaConteudo', dados);
+    } catch (err) {
+        if (aba) aba.close();
+        toast(err.message, 'erro');
+        btn.disabled = false; btn.textContent = 'Assinar e pagar';
+    }
+}
+
+async function sincronizarAssinatura() {
+    try {
+        const s = await api('/assinatura/sincronizar', { method: 'POST' });
+        assin = { ...assin, ...s };
+        if (s.liberada && !$('bloqueio').hidden) { toast('Pagamento confirmado. Bem-vindo de volta!'); return setTimeout(() => location.reload(), 900); }
+        toast(s.status === 'ativa' ? `Pagamento confirmado. Assinatura ativa até ${fmtDiaLongo(s.pago_ate)}.` : 'Pagamento ainda não identificado. Pix cai em instantes; boleto pode levar até 3 dias úteis.');
+        aplicarAssinatura();
+        const dados = await api('/assinatura');
+        renderAssinatura($('bloqueio').hidden ? 'assinaturaConteudo' : 'bloqueioConteudo', dados);
+    } catch (err) { toast(err.message, 'erro'); }
+}
+
+function trocarPlano() {
+    if (!confirm('Trocar de plano cancela a assinatura atual e cria outra. O período já pago continua valendo. Continuar?')) return;
+    const dados = { ...assin, assinatura_ativa: false };
+    renderAssinatura($('bloqueio').hidden ? 'assinaturaConteudo' : 'bloqueioConteudo', dados);
+}
+
+async function cancelarAssinatura() {
+    if (!confirm('Cancelar a assinatura? As próximas cobranças deixam de ser geradas. Você continua usando até o fim do período pago.')) return;
+    try {
+        await api('/assinatura/cancelar', { method: 'POST' });
+        toast('Assinatura cancelada. O acesso segue até o fim do período pago.');
+        fecharModal('modalAssinatura');
+        assin.assinatura_ativa = false;
+        aplicarAssinatura();
+    } catch (err) { toast(err.message, 'erro'); }
+}
+
+async function exportar(tipo) {
+    try {
+        const res = await fetch(`/api/exportar/${tipo}.csv`, { headers: { Authorization: 'Bearer ' + token } });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Não foi possível exportar.');
+        const blob = await res.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = tipo === 'os' ? 'ordens-de-servico.csv' : 'clientes.csv';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    } catch (err) { toast(err.message, 'erro'); }
+}
 
 /* =========================================================
    Modais

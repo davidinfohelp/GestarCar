@@ -995,3 +995,101 @@ button, input { font: inherit; color: inherit; }
     .marca-logo:has(img) { max-width: 110px; }
     .marca-logo:has(img) img { height: 28px; }
 }
+
+/* =========================================================
+   v3: assinatura, páginas legais, master
+   ========================================================= */
+
+/* Login: aceite */
+.aceite { align-items: flex-start; font-size: .88rem; color: var(--texto-suave); margin-top: 4px; }
+.aceite input { margin-top: 2px; flex-shrink: 0; }
+.aceite a, .login-legal a, .login-card > p a { color: var(--mercosul); }
+.login-nota-teste { font-size: .84rem; color: var(--texto-suave); margin: 6px 0 0; }
+.login-legal { text-align: center; font-size: .8rem; margin-top: 18px; color: var(--texto-suave); }
+
+/* Páginas legais */
+.doc-body { background: var(--espuma); }
+.doc-topo {
+    max-width: 820px; margin: 0 auto; padding: 18px 24px;
+    display: flex; justify-content: space-between; align-items: center;
+}
+.doc-marca { display: flex; align-items: center; gap: 10px; font-family: var(--fonte-cond); font-weight: 700; font-size: 1.3rem; color: var(--asfalto); text-decoration: none; }
+.doc-marca .placa-mini { width: 74px; }
+.doc-marca .placa-mini span { font-size: .85rem; }
+.doc-topo .btn-linha { text-decoration: none; color: var(--asfalto); }
+.doc {
+    max-width: 820px; margin: 0 auto 32px; background: var(--papel);
+    border: 1px solid var(--linha); border-radius: var(--raio-lg);
+    padding: 40px 48px; line-height: 1.65;
+}
+.doc h1 { font-family: var(--fonte-cond); font-size: 2.2rem; line-height: 1.15; }
+.doc-data { color: var(--texto-suave); margin-bottom: 24px; }
+.doc h2 { font-family: var(--fonte-cond); font-size: 1.35rem; margin: 28px 0 8px; }
+.doc p, .doc li { max-width: 72ch; }
+.doc p + p { margin-top: 10px; }
+.doc ul { padding-left: 22px; }
+.doc li + li { margin-top: 6px; }
+.doc a { color: var(--mercosul); }
+.doc-rodape { text-align: center; color: var(--texto-suave); font-size: .88rem; padding: 0 16px 40px; }
+.doc-rodape a { color: var(--texto-suave); }
+@media (max-width: 600px) { .doc { padding: 24px 20px; border-radius: 0; border-left: 0; border-right: 0; } }
+
+/* Faixa da assinatura no painel */
+.faixa-assinatura {
+    background: var(--mercosul-claro); color: var(--mercosul);
+    border-bottom: 1px solid #c9d8f3;
+}
+.faixa-assinatura.alerta { background: #fff4e0; color: #7a4d00; border-color: #f1d9a8; }
+.faixa-assinatura-inner {
+    max-width: 1280px; margin: 0 auto; padding: 10px 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    font-weight: 500; font-size: .95rem;
+}
+.faixa-assinatura button {
+    background: var(--mercosul); color: #fff; border: none; border-radius: var(--raio-sm);
+    padding: 7px 14px; font-weight: 600; cursor: pointer;
+}
+.faixa-assinatura.alerta button { background: #a8620a; }
+
+/* Tela de assinatura / bloqueio */
+.planos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
+.plano {
+    border: 2px solid var(--linha); border-radius: var(--raio-md); padding: 16px;
+    cursor: pointer; display: block; position: relative;
+}
+.plano:has(input:checked) { border-color: var(--mercosul); background: var(--mercosul-claro); }
+.plano input { position: absolute; opacity: 0; }
+.plano strong { display: block; font-family: var(--fonte-cond); font-size: 1.15rem; }
+.plano .preco { font-family: var(--fonte-cond); font-weight: 700; font-size: 2rem; line-height: 1.1; margin-top: 4px; }
+.plano .preco small { font-size: .9rem; font-weight: 600; color: var(--texto-suave); }
+.plano em { display: block; font-style: normal; font-size: .82rem; color: var(--caixa); font-weight: 600; margin-top: 4px; }
+.plano:focus-within { outline: 3px solid var(--mercosul); outline-offset: 2px; }
+.status-assinatura {
+    display: flex; gap: 12px; align-items: center; padding: 12px 14px;
+    border-radius: var(--raio-md); background: var(--espuma); margin: 12px 0 4px;
+}
+.status-assinatura strong { font-family: var(--fonte-cond); font-size: 1.2rem; }
+.status-pill { font-size: .78rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.status-pill.teste { background: var(--mercosul-claro); color: var(--mercosul); }
+.status-pill.ativa { background: var(--caixa-claro); color: var(--caixa); }
+.status-pill.carencia, .status-pill.vencida { background: #fff4e0; color: #7a4d00; }
+.status-pill.bloqueada_manual { background: #fdecea; color: var(--erro); }
+.lista-pagamentos { list-style: none; margin-top: 8px; font-size: .9rem; }
+.lista-pagamentos li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--espuma); }
+.lista-pagamentos a { color: var(--mercosul); font-weight: 600; }
+.texto-suave { color: var(--texto-suave); font-size: .9rem; }
+.link-acao { background: none; border: none; color: var(--mercosul); font-weight: 600; cursor: pointer; padding: 0; }
+.link-acao.perigo { color: var(--erro); }
+
+.bloqueio {
+    position: fixed; inset: 0; z-index: 90; background: rgba(24, 34, 47, .72);
+    display: flex; align-items: flex-start; justify-content: center; padding: 6vh 16px; overflow-y: auto;
+}
+.exportar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.exportar .btn-linha { flex: 1; justify-content: center; }
+.separador { border: none; border-top: 1px dashed var(--linha); margin: 18px 0; }
+
+@media (max-width: 600px) {
+    .planos { grid-template-columns: 1fr; }
+    .faixa-assinatura-inner { padding: 10px 16px; }
+}

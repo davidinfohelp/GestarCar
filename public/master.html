@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Painel master · GestarCar</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .m-resumo { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 16px; }
+        .m-resumo div { background: var(--papel); border: 1px solid var(--linha); border-radius: var(--raio-md); padding: 14px 16px; }
+        .m-resumo span { font-size: .82rem; color: var(--texto-suave); display: block; }
+        .m-resumo strong { font-family: var(--fonte-cond); font-size: 1.8rem; font-variant-numeric: tabular-nums; }
+        .m-tabela { width: 100%; border-collapse: collapse; font-size: .9rem; }
+        .m-tabela th { text-align: left; font-size: .8rem; color: var(--texto-suave); font-weight: 600; padding: 10px 8px; border-bottom: 2px solid var(--linha); white-space: nowrap; }
+        .m-tabela td { padding: 10px 8px; border-bottom: 1px solid var(--espuma); vertical-align: top; }
+        .m-tabela td small { color: var(--texto-suave); display: block; }
+        .m-acoes { display: flex; gap: 6px; flex-wrap: wrap; }
+        .m-acoes button { font-size: .8rem; padding: 5px 9px; }
+        .m-aviso { background: #fff4e0; color: #7a4d00; border-radius: var(--raio-sm); padding: 10px 14px; margin-bottom: 16px; font-size: .9rem; }
+        @media (max-width: 900px) { .m-resumo { grid-template-columns: repeat(2, 1fr); } }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="marca">
+                <div class="marca-logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg></div>
+                <div><h1>GestarCar · Master</h1><p>Lava-jatos que usam o sistema</p></div>
+            </div>
+            <button class="btn-sair" id="btnSairMaster" hidden onclick="sairMaster()">Sair</button>
+        </div>
+    </header>
+
+    <main class="pagina" id="mLogin">
+        <section class="painel" style="max-width:400px;margin:40px auto;padding:24px">
+            <h2 style="font-family:var(--fonte-cond)">Entrar no painel master</h2>
+            <p class="texto-suave" style="margin-bottom:14px">Use a senha definida na variável MASTER_SENHA do Render.</p>
+            <div class="login-erro" id="mErro" role="alert"></div>
+            <form id="mForm">
+                <div class="campo"><label for="mSenha">Senha master</label><input type="password" id="mSenha" required autocomplete="current-password"></div>
+                <button class="btn-primary" type="submit">Entrar</button>
+            </form>
+        </section>
+    </main>
+
+    <main class="pagina" id="mPainel" hidden>
+        <div id="mAvisos"></div>
+        <div class="m-resumo" id="mResumo"></div>
+        <section class="painel">
+            <div class="painel-cabeca">
+                <div><h2>Lava-jatos</h2><p id="mContagem"></p></div>
+                <div class="busca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <input type="search" id="mBusca" placeholder="Buscar lava-jato" aria-label="Buscar lava-jato"></div>
+            </div>
+            <div class="rel-scroll" style="padding:8px 16px 16px">
+                <table class="m-tabela">
+                    <thead><tr><th>Lava-jato</th><th>Situação</th><th>Uso</th><th>Cadastro</th><th>Ações</th></tr></thead>
+                    <tbody id="mLista"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <div class="toast-area" id="toastArea" aria-live="polite"></div>
+
+    <script>
+        const $ = (id) => document.getElementById(id);
+        let mToken = sessionStorage.getItem('gestarcar_master');
+        let dados = null;
+        const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+        const dia = (iso) => iso ? new Date(iso).toLocaleDateString('pt-BR') : '—';
+        const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const ROT = { teste: 'Teste', ativa: 'Ativa', carencia: 'Carência', vencida: 'Vencida', bloqueada_manual: 'Suspensa' };
+
+        function toast(msg, erro) {
+            const el = document.createElement('div');
+            el.className = 'toast' + (erro ? ' erro' : '');
+            el.textContent = msg; $('toastArea').appendChild(el); setTimeout(() => el.remove(), 4000);
+        }
+
+        async function req(rota, opt = {}) {
+            const r = await fetch('/api-master' + rota, {
+                method: opt.method || 'GET',
+                headers: { 'Content-Type': 'application/json', ...(mToken ? { Authorization: 'Bearer ' + mToken } : {}) },
+                body: opt.body ? JSON.stringify(opt.body) : undefined
+            });
+            const d = await r.json().catch(() => ({}));
+            if (r.status === 401 && rota !== '/login') { sairMaster(); throw new Error('Entre de novo.'); }
+            if (!r.ok) throw new Error(d.error || 'Erro.');
+            return d;
+        }
+
+        $('mForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            $('mErro').style.display = 'none';
+            try {
+                const r = await req('/login', { method: 'POST', body: { senha: $('mSenha').value } });
+                mToken = r.token; sessionStorage.setItem('gestarcar_master', mToken);
+                carregar();
+            } catch (err) { $('mErro').textContent = err.message; $('mErro').style.display = 'block'; }
+        });
+
+        function sairMaster() {
+            sessionStorage.removeItem('gestarcar_master'); mToken = null;
+            $('mPainel').hidden = true; $('mLogin').hidden = false; $('btnSairMaster').hidden = true;
+        }
+
+        async function carregar() {
+            try { dados = await req('/empresas'); } catch (err) { return toast(err.message, true); }
+            $('mLogin').hidden = true; $('mPainel').hidden = false; $('btnSairMaster').hidden = false;
+            const e = dados.empresas;
+            const cont = (s) => e.filter(x => x.status === s).length;
+            $('mResumo').innerHTML = `
+                <div><span>Lava-jatos</span><strong>${e.length}</strong></div>
+                <div><span>Em teste</span><strong>${cont('teste')}</strong></div>
+                <div><span>Pagantes ativos</span><strong>${cont('ativa')}</strong></div>
+                <div><span>Vencidos ou suspensos</span><strong>${cont('vencida') + cont('carencia') + cont('bloqueada_manual')}</strong></div>
+                <div><span>Recebido (30 dias)</span><strong>${moeda.format(dados.receita_30_dias)}</strong></div>`;
+            $('mAvisos').innerHTML = dados.cobranca_automatica ? '' :
+                `<div class="m-aviso">Cobrança automática desligada: configure ASAAS_API_KEY no Render. Enquanto isso, registre os pagamentos aqui com "+1 mês" ou "+12 meses".</div>`;
+            render();
+        }
+
+        function render() {
+            const q = $('mBusca').value.trim().toLowerCase();
+            const lista = dados.empresas.filter(x => !q || `${x.nome} ${x.admin} ${x.telefone} ${x.email}`.toLowerCase().includes(q));
+            $('mContagem').textContent = `${lista.length} de ${dados.empresas.length}`;
+            const pm = dados.planos.mensal.valor, pa = dados.planos.anual.valor;
+            $('mLista').innerHTML = lista.map(x => `<tr>
+                <td><strong>${esc(x.nome)}</strong><small>admin: ${esc(x.admin || '—')} · ${esc(x.telefone || 'sem telefone')}</small>${x.email ? `<small>${esc(x.email)}</small>` : ''}</td>
+                <td><span class="status-pill ${x.status}">${ROT[x.status] || x.status}</span>
+                    <small>${x.status === 'teste' ? 'teste até ' + dia(x.teste_ate) : x.pago_ate ? 'pago até ' + dia(x.pago_ate) : 'teste até ' + dia(x.teste_ate)}</small>
+                    ${x.assinatura_asaas ? `<small>assinatura Asaas (${x.plano || '—'})</small>` : ''}</td>
+                <td>${x.os ?? '—'} OS · ${x.usuarios} usuário${x.usuarios === 1 ? '' : 's'}<small>última OS: ${dia(x.ultima_os)}</small></td>
+                <td>${dia(x.criado_em)}</td>
+                <td><div class="m-acoes">
+                    <button class="btn-linha" onclick="acao(${x.id}, 'liberar_meses', { meses: 1, valor: ${pm} }, 'Registrar pagamento de 1 mês (${moeda.format(pm)})?')">+1 mês</button>
+                    <button class="btn-linha" onclick="acao(${x.id}, 'liberar_meses', { meses: 12, valor: ${pa} }, 'Registrar pagamento de 12 meses (${moeda.format(pa)})?')">+12 meses</button>
+                    <button class="btn-linha" onclick="acao(${x.id}, 'estender_teste', { dias: 7 }, 'Dar mais 7 dias de teste?')">+7 dias de teste</button>
+                    ${x.bloqueada ? `<button class="btn-linha" onclick="acao(${x.id}, 'desbloquear', {}, 'Reativar o acesso?')">Reativar</button>`
+                                  : `<button class="btn-linha" onclick="acao(${x.id}, 'bloquear', {}, 'Suspender o acesso deste lava-jato?')">Suspender</button>`}
+                    <button class="btn-linha" style="color:var(--erro)" onclick="excluir(${x.id})">Excluir</button>
+                </div></td></tr>`).join('') || `<tr><td colspan="5" class="texto-suave" style="padding:24px;text-align:center">Nenhum lava-jato encontrado.</td></tr>`;
+        }
+        $('mBusca').addEventListener('input', render);
+
+        async function acao(id, acao, extra, pergunta) {
+            if (pergunta && !confirm(pergunta)) return;
+            try { await req('/empresas/' + id, { method: 'PUT', body: { acao, ...extra } }); toast('Feito.'); carregar(); }
+            catch (err) { toast(err.message, true); }
+        }
+
+        async function excluir(id) {
+            const emp = dados.empresas.find(x => x.id === id);
+            const nome = prompt(`Excluir DEFINITIVAMENTE "${emp.nome}", com todos os clientes, OS e usuários?\nIsso não pode ser desfeito.\n\nDigite o nome exato do lava-jato para confirmar:`);
+            if (nome === null) return;
+            try { await req('/empresas/' + id, { method: 'PUT', body: { acao: 'excluir', confirmar_nome: nome } }); toast('Lava-jato excluído.'); carregar(); }
+            catch (err) { toast(err.message, true); }
+        }
+
+        if (mToken) carregar();
+    </script>
+</body>
+</html>
