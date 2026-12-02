@@ -3,155 +3,192 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GestarCar - Painel Operacional</title>
+    <meta name="theme-color" content="#18222f">
+    <title>GestarCar · Painel</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div class="container">
-        <header class="app-header">
-            <div>
-                <h1 id="tituloTopo">🚗 GestarCar</h1>
-                <p>Controle de Lavajato e Estética Automotiva</p>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="marca">
+                <div class="marca-logo" id="marcaLogo">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14M6 17l1.5-5h9L18 17M7.5 12 9 8h6l1.5 4"/><circle cx="8" cy="17" r="1.6"/><circle cx="16" cy="17" r="1.6"/><path d="M12 2.5c-1 1.4-1.6 2.3-1.6 3a1.6 1.6 0 0 0 3.2 0c0-.7-.6-1.6-1.6-3z"/></svg>
+                </div>
+                <div>
+                    <h1 id="tituloTopo">GestarCar</h1>
+                    <p>Lava-jato e estética automotiva</p>
+                </div>
             </div>
-            <div class="user-badge">
-                <span id="userInfo">Utilizador</span>
-                <button onclick="logout()" class="btn-logout">Sair</button>
-            </div>
-        </header>
-
-        <!-- Painel do Administrador -->
-        <div id="adminPanel" class="admin-panel" style="display:none;">
-            <div class="admin-buttons">
-                <button onclick="abrirRelatorio('diario')" class="btn-admin-action">📊 Caixa Diário</button>
-                <button onclick="abrirRelatorio('semanal')" class="btn-admin-action">📈 Relatório Semanal</button>
-                <button onclick="abrirRelatorio('mensal')" class="btn-admin-action">📑 Relatório Mensal</button>
-                <button onclick="abrirModalConfig()" class="btn-admin-config">⚙️ Configurar Lavajato & Logo</button>
+            <div class="usuario">
+                <div class="usuario-nome">
+                    <strong id="userInfo">Usuário</strong>
+                    <span id="userPerfil"></span>
+                </div>
+                <button onclick="logout()" class="btn-sair">Sair</button>
             </div>
         </div>
+    </header>
 
-        <div class="main-grid">
-            <!-- Formulário de Nova OS -->
-            <section class="card">
-                <h2>Nova Entrada de Veículo</h2>
-                <form id="osForm">
-                    <div class="form-group">
-                        <label for="cliente_nome">Nome do Cliente:</label>
-                        <input type="text" id="cliente_nome" required placeholder="Ex: Carlos Silva">
-                    </div>
+    <!-- Painel do administrador -->
+    <div id="adminPanel" class="admin-strip" style="display:none;">
+        <div class="admin-strip-inner">
+            <div class="caixa-hoje">
+                <div><span>Carros hoje</span><strong id="hojeQtd">0</strong></div>
+                <div class="valor-caixa"><span>Caixa de hoje</span><strong id="hojeValor">R$ 0,00</strong></div>
+            </div>
+            <div class="admin-acoes">
+                <button onclick="abrirRelatorio('diario')" class="btn-linha">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M8 15h3"/></svg>
+                    Caixa diário
+                </button>
+                <button onclick="abrirRelatorio('semanal')" class="btn-linha">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>
+                    Semana
+                </button>
+                <button onclick="abrirRelatorio('mensal')" class="btn-linha">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>
+                    Mês
+                </button>
+                <button onclick="abrirModalConfig()" class="btn-linha">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+                    Nome e logo
+                </button>
+            </div>
+        </div>
+    </div>
 
-                    <div class="form-group">
-                        <label for="cliente_fone">Telefone / WhatsApp:</label>
-                        <input type="text" id="cliente_fone" placeholder="Ex: (85) 99999-9999">
-                    </div>
+    <main class="app">
+        <!-- Nova entrada -->
+        <section class="painel entrada" aria-labelledby="tituloEntrada">
+            <div class="painel-cabeca">
+                <h2 id="tituloEntrada">Nova entrada</h2>
+            </div>
+            <form id="osForm" autocomplete="off">
+                <div class="bloco">
+                    <label class="placa-campo" for="placa">
+                        <div class="placa-faixa"><span class="bandeira" aria-hidden="true"></span>BRASIL<span style="width:18px"></span></div>
+                        <input type="text" id="placa" required maxlength="8" placeholder="ABC1D23" aria-label="Placa do veículo">
+                    </label>
+                </div>
 
-                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid #eee;">
-
-                    <div class="form-group">
-                        <label for="marca">Marca do Veículo:</label>
-                        <input type="text" id="marca" required placeholder="Ex: Toyota, VW...">
-                    </div>
-
-                    <div class="form-group">
-                        <label for="modelo">Modelo do Veículo:</label>
-                        <input type="text" id="modelo" required placeholder="Ex: Corolla, Gol...">
-                    </div>
-
-                    <div class="form-group">
-                        <label for="placa">Placa do Veículo:</label>
-                        <input type="text" id="placa" required placeholder="Ex: ABC-1234" style="text-transform: uppercase;">
-                    </div>
-
-                    <div class="form-group">
-                        <label>Serviços Desejados (Selecione um ou mais):</label>
-                        <div class="servicos-checkbox-container">
-                            <label>
-                                <input type="checkbox" name="servicoCheckbox" value="Lavagem Simples"> Lavagem Simples
-                            </label>
-                            <label>
-                                <input type="checkbox" name="servicoCheckbox" value="Lavagem Completa"> Lavagem Completa
-                            </label>
-                            <label>
-                                <input type="checkbox" name="servicoCheckbox" value="Lavagem Completa com Cera"> Lavagem Completa com Cera
-                            </label>
-                            <label>
-                                <input type="checkbox" name="servicoCheckbox" value="Higienização de Bancos"> Higienização de Bancos
-                            </label>
-                            <div style="margin-top: 8px;">
-                                <label style="font-size: 0.85rem; color: #555; margin-bottom: 3px;">Outro Serviço / Personalizado:</label>
-                                <input type="text" id="servicoPersonalizado" placeholder="Ex: Polimento, Ducha...">
-                            </div>
+                <div class="bloco">
+                    <p class="bloco-titulo">Veículo</p>
+                    <div class="linha-2">
+                        <div class="campo">
+                            <label for="marca">Marca</label>
+                            <input type="text" id="marca" required placeholder="Toyota">
+                        </div>
+                        <div class="campo">
+                            <label for="modelo">Modelo</label>
+                            <input type="text" id="modelo" required placeholder="Corolla">
                         </div>
                     </div>
-
-                    <div class="form-group">
-                        <label for="valor">Valor Total (R$):</label>
-                        <input type="number" id="valor" step="0.01" required placeholder="Ex: 90.00">
-                    </div>
-
-                    <button type="submit" class="btn-primary">Gerar Ordem de Serviço</button>
-                </form>
-            </section>
-
-            <!-- Histórico -->
-            <section class="card">
-                <h2>Histórico de Atendimentos</h2>
-                <div class="table-responsive">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>ID</th>
-                                <th>Cliente / Veículo</th>
-                                <th>Serviço</th>
-                                <th>Valor</th>
-                                <th>Ações</th>
-                            </tr>
-                        </thead>
-                        <tbody id="listaOS"></tbody>
-                    </table>
                 </div>
-            </section>
-        </div>
-    </div>
 
-    <!-- Modal de Recibo -->
-    <div id="modalRecibo" class="modal">
+                <div class="bloco">
+                    <p class="bloco-titulo">Cliente</p>
+                    <div class="campo">
+                        <label for="cliente_nome">Nome</label>
+                        <input type="text" id="cliente_nome" required placeholder="Carlos Silva">
+                    </div>
+                    <div class="campo">
+                        <label for="cliente_fone">WhatsApp</label>
+                        <input type="tel" id="cliente_fone" placeholder="(85) 99999-9999">
+                    </div>
+                </div>
+
+                <div class="bloco">
+                    <p class="bloco-titulo">Serviços</p>
+                    <div class="servicos">
+                        <label class="chip"><input type="checkbox" name="servicoCheckbox" value="Lavagem Simples"><span>Lavagem simples</span></label>
+                        <label class="chip"><input type="checkbox" name="servicoCheckbox" value="Lavagem Completa"><span>Lavagem completa</span></label>
+                        <label class="chip"><input type="checkbox" name="servicoCheckbox" value="Lavagem Completa com Cera"><span>Completa com cera</span></label>
+                        <label class="chip"><input type="checkbox" name="servicoCheckbox" value="Higienização de Bancos"><span>Higienização de bancos</span></label>
+                    </div>
+                    <div class="campo campo-extra">
+                        <label for="servicoPersonalizado">Outro serviço</label>
+                        <input type="text" id="servicoPersonalizado" placeholder="Polimento, ducha, motor…">
+                    </div>
+                </div>
+
+                <div class="bloco">
+                    <div class="campo">
+                        <label for="valor">Valor total</label>
+                        <div class="valor-campo">
+                            <b>R$</b>
+                            <input type="number" id="valor" step="0.01" min="0" required placeholder="0,00" inputmode="decimal">
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn-primary" id="btnGerar">Gerar ordem de serviço</button>
+            </form>
+        </section>
+
+        <!-- Histórico -->
+        <section class="painel" aria-labelledby="tituloHistorico">
+            <div class="painel-cabeca">
+                <div>
+                    <h2 id="tituloHistorico">Atendimentos</h2>
+                    <p id="contagemOS">Carregando…</p>
+                </div>
+                <div class="busca">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <input type="search" id="buscaOS" placeholder="Buscar placa, cliente ou carro" aria-label="Buscar atendimentos">
+                </div>
+            </div>
+            <ul class="lista" id="listaOS"></ul>
+        </section>
+    </main>
+
+    <!-- Recibo -->
+    <div id="modalRecibo" class="modal" role="dialog" aria-modal="true" aria-label="Recibo">
         <div class="modal-content">
-            <span class="close" onclick="fecharModal('modalRecibo')">&times;</span>
+            <button class="close no-print" onclick="fecharModal('modalRecibo')" aria-label="Fechar">&times;</button>
             <div id="reciboConteudo"></div>
-            <button onclick="window.print()" class="btn-primary no-print" style="margin-top: 15px;">Imprimir / Salvar PDF</button>
-        </div>
-    </div>
-
-    <!-- Modal de Relatórios -->
-    <div id="modalRelatorio" class="modal">
-        <div class="modal-content" style="width: 700px;">
-            <span class="close" onclick="fecharModal('modalRelatorio')">&times;</span>
-            <div id="relatorioConteudo"></div>
-            <div style="margin-top: 20px; display: flex; gap: 10px;" class="no-print">
-                <button onclick="window.print()" class="btn-primary" style="flex: 1;">🖨️ Imprimir / Baixar em PDF</button>
-                <button onclick="fecharModal('modalRelatorio')" class="btn-secondary" style="flex: 1; background: #6c757d;">Fechar</button>
+            <div class="modal-acoes no-print">
+                <button onclick="window.print()" class="btn-primary">Imprimir recibo</button>
             </div>
         </div>
     </div>
 
-    <!-- Modal de Configurações -->
-    <div id="modalConfig" class="modal">
+    <!-- Relatórios -->
+    <div id="modalRelatorio" class="modal" role="dialog" aria-modal="true" aria-label="Relatório">
+        <div class="modal-content largo">
+            <button class="close no-print" onclick="fecharModal('modalRelatorio')" aria-label="Fechar">&times;</button>
+            <div id="relatorioConteudo"></div>
+            <div class="modal-acoes no-print">
+                <button onclick="window.print()" class="btn-primary">Imprimir ou salvar PDF</button>
+                <button onclick="fecharModal('modalRelatorio')" class="btn-secondary">Fechar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Configurações -->
+    <div id="modalConfig" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloConfig">
         <div class="modal-content">
-            <span class="close" onclick="fecharModal('modalConfig')">&times;</span>
-            <h3>⚙️ Personalizar Lavajato & Logótipo</h3>
-            <form id="configForm" style="margin-top: 15px;">
-                <div class="form-group">
-                    <label>Nome do Seu Lavajato:</label>
+            <button class="close" onclick="fecharModal('modalConfig')" aria-label="Fechar">&times;</button>
+            <h3 id="tituloConfig">Nome e logo</h3>
+            <p class="sub">Aparecem no topo do painel e nos recibos.</p>
+            <form id="configForm">
+                <div class="campo">
+                    <label for="inputNomeLavajato">Nome do lava-jato</label>
                     <input type="text" id="inputNomeLavajato" required>
                 </div>
-                <div class="form-group">
-                    <label>Logótipo do Lavajato (Imagem):</label>
+                <div class="campo">
+                    <label for="inputLogoFile">Logo</label>
+                    <div class="logo-preview" id="logoPreview"></div>
                     <input type="file" id="inputLogoFile" accept="image/*">
                 </div>
-                <button type="submit" class="btn-primary">Salvar Alterações</button>
+                <button type="submit" class="btn-primary">Salvar alterações</button>
             </form>
         </div>
     </div>
+
+    <div class="toast-area" id="toastArea" aria-live="polite"></div>
 
     <script src="script.js"></script>
 </body>

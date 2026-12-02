@@ -1,18 +1,69 @@
 let logoBase64 = '';
 let nomeLavajatoAtual = 'GestarCar';
+let listaCompleta = [];
+let ultimoIdCriado = null;
 
 const usuarioLogado = localStorage.getItem('gestarcar_user');
 const perfilLogado = localStorage.getItem('gestarcar_perfil');
 
+/* ---------- Utilidades ---------- */
+
+const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const fmtValor = (v) => moeda.format(Number(v) || 0);
+
+function esc(texto) {
+    return String(texto ?? '').replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+}
+
+// SQLite grava CURRENT_TIMESTAMP em UTC sem fuso: força leitura como UTC
+function dataOS(str) {
+    if (!str) return new Date();
+    return new Date(str.includes('T') ? str : str.replace(' ', 'T') + 'Z');
+}
+
+function fmtData(str) {
+    return dataOS(str).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+function fmtHoraCurta(str) {
+    const d = dataOS(str);
+    const hoje = new Date();
+    if (d.toDateString() === hoje.toDateString()) {
+        return 'hoje, ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    }
+    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+}
+
+function placaMini(placa, extraClasse = '') {
+    const p = (placa || '').trim();
+    const classe = !p ? 'vazia' : (p.length > 7 ? 'longa' : '');
+    return `<span class="placa-mini ${classe} ${extraClasse}"><span>${p ? esc(p) : 'SEM PLACA'}</span></span>`;
+}
+
+function toast(msg, tipo = 'ok') {
+    const area = document.getElementById('toastArea');
+    if (!area) return alert(msg);
+    const el = document.createElement('div');
+    el.className = 'toast' + (tipo === 'erro' ? ' erro' : '');
+    el.textContent = msg;
+    area.appendChild(el);
+    setTimeout(() => el.remove(), 3500);
+}
+
+/* ---------- Sessão ---------- */
+
 if (!usuarioLogado) {
     window.location.href = 'login.html';
 } else {
-    const userInfo = document.getElementById('userInfo');
-    if (userInfo) userInfo.textContent = `${usuarioLogado} (${perfilLogado})`;
-    
+    document.getElementById('userInfo').textContent = usuarioLogado;
+    document.getElementById('userPerfil').textContent =
+        perfilLogado === 'admin' ? 'Administrador' : 'Operador';
+
     if (perfilLogado === 'admin') {
-        const adminPanel = document.getElementById('adminPanel');
-        if (adminPanel) adminPanel.style.display = 'block';
+        document.getElementById('adminPanel').style.display = 'block';
+        atualizarCaixaHoje();
     }
     carregarConfiguracoesLavajato();
 }
@@ -24,50 +75,76 @@ function logout() {
 
 async function carregarConfiguracoesLavajato() {
     try {
-        const res = await fetch(`/api/configuracoes/${usuarioLogado}`);
+        const res = await fetch(`/api/configuracoes/${encodeURIComponent(usuarioLogado)}`);
         const data = await res.json();
         if (res.ok) {
-            nomeLavajatoAtual = data.nome_lavajato || 'Lavajato';
+            nomeLavajatoAtual = data.nome_lavajato || 'Lava-jato';
             logoBase64 = data.logo_url || '';
-            const tituloTopo = document.getElementById('tituloTopo');
-            if (tituloTopo) tituloTopo.textContent = `🚗 ${nomeLavajatoAtual}`;
+            document.getElementById('tituloTopo').textContent = nomeLavajatoAtual;
+            document.title = `${nomeLavajatoAtual} · GestarCar`;
+            if (logoBase64) {
+                document.getElementById('marcaLogo').innerHTML = `<img src="${esc(logoBase64)}" alt="">`;
+            }
         }
     } catch (err) {
         console.error('Erro ao carregar configurações');
     }
 }
 
-// Envio da OS com abertura automática do recibo
+async function atualizarCaixaHoje() {
+    try {
+        const res = await fetch('/api/relatorio/diario');
+        const data = await res.json();
+        document.getElementById('hojeQtd').textContent = data.resumo.total_atendimentos || 0;
+        document.getElementById('hojeValor').textContent = fmtValor(data.resumo.faturamento_total);
+    } catch (err) {
+        console.error('Erro ao carregar caixa do dia');
+    }
+}
+
+/* ---------- Placa: formata enquanto digita ---------- */
+
+const inputPlaca = document.getElementById('placa');
+if (inputPlaca) {
+    inputPlaca.addEventListener('input', () => {
+        let v = inputPlaca.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7);
+        // Placa antiga (ABC1234) ganha hífen; Mercosul (ABC1D23) fica sem
+        if (/^[A-Z]{3}\d{4}$/.test(v)) v = v.slice(0, 3) + '-' + v.slice(3);
+        inputPlaca.value = v;
+    });
+}
+
+/* ---------- Nova OS ---------- */
+
 const osForm = document.getElementById('osForm');
 if (osForm) {
     osForm.addEventListener('submit', async (e) => {
         e.preventDefault();
 
         const checkboxes = document.querySelectorAll('input[name="servicoCheckbox"]:checked');
-        let servicosSelecionados = Array.from(checkboxes).map(cb => cb.value);
+        const servicos = Array.from(checkboxes).map(cb => cb.value);
+        const extra = document.getElementById('servicoPersonalizado').value.trim();
+        if (extra) servicos.push(extra);
 
-        const servicoExtra = document.getElementById('servicoPersonalizado').value.trim();
-        if (servicoExtra) {
-            servicosSelecionados.push(servicoExtra);
-        }
-
-        if (servicosSelecionados.length === 0) {
-            alert('Por favor, selecione pelo menos um serviço ou digite um serviço personalizado.');
+        if (servicos.length === 0) {
+            toast('Escolha pelo menos um serviço ou escreva em "Outro serviço".', 'erro');
             return;
         }
 
-        const servicoFinal = servicosSelecionados.join(' + ');
-
         const dadosOS = {
-            cliente_nome: document.getElementById('cliente_nome').value,
-            cliente_fone: document.getElementById('cliente_fone').value,
-            marca: document.getElementById('marca').value,
-            modelo: document.getElementById('modelo').value,
+            cliente_nome: document.getElementById('cliente_nome').value.trim(),
+            cliente_fone: document.getElementById('cliente_fone').value.trim(),
+            marca: document.getElementById('marca').value.trim(),
+            modelo: document.getElementById('modelo').value.trim(),
             placa: document.getElementById('placa').value.toUpperCase(),
-            servico: servicoFinal,
+            servico: servicos.join(' + '),
             valor: parseFloat(document.getElementById('valor').value),
             operador: usuarioLogado
         };
+
+        const btn = document.getElementById('btnGerar');
+        btn.disabled = true;
+        btn.textContent = 'Gerando…';
 
         try {
             const res = await fetch('/api/os', {
@@ -75,165 +152,195 @@ if (osForm) {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(dadosOS)
             });
-            
             const resultado = await res.json();
-            
+
             if (res.ok && resultado.id) {
-                alert('Ordem de serviço gerada com sucesso!');
+                toast(`Ordem de serviço #${resultado.id} gerada.`);
                 osForm.reset();
-                carregarListaOS();
-                
-                // Abre o recibo automaticamente logo após gerar a OS
-                setTimeout(() => {
-                    abrirRecibo(resultado.id);
-                }, 300);
+                ultimoIdCriado = resultado.id;
+                await carregarListaOS();
+                if (perfilLogado === 'admin') atualizarCaixaHoje();
+                abrirRecibo(resultado.id);
             } else {
-                alert('Erro: ' + (resultado.error || 'Não foi possível gravar a OS.'));
+                toast(resultado.error || 'Não foi possível gravar a OS. Tente de novo.', 'erro');
             }
         } catch (err) {
-            alert('Erro de conexão com o servidor ao gerar a OS.');
+            toast('Sem conexão com o servidor. A OS não foi gravada.', 'erro');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Gerar ordem de serviço';
         }
     });
 }
 
+/* ---------- Lista de atendimentos ---------- */
+
 async function carregarListaOS() {
     try {
         const res = await fetch('/api/os');
-        const lista = await res.json();
-        const tbody = document.getElementById('listaOS');
-        if (!tbody) return;
-        
-        tbody.innerHTML = '';
-        lista.forEach(os => {
-            const tr = document.createElement('tr');
-            tr.innerHTML = `
-                <td>#${os.id}</td>
-                <td><strong>${os.cliente_nome}</strong><br><small>${os.marca} ${os.modelo} (${os.placa || 'N/A'})</small></td>
-                <td>${os.servico}</td>
-                <td>R$ ${os.valor.toFixed(2)}</td>
-                <td><button class="btn-recibo" onclick="abrirRecibo(${os.id})">Recibo</button></td>
-            `;
-            tbody.appendChild(tr);
-        });
+        listaCompleta = await res.json();
+        renderLista();
     } catch (err) {
-        console.error('Erro ao carregar lista de OS');
+        document.getElementById('contagemOS').textContent = 'Não foi possível carregar os atendimentos.';
     }
 }
+
+function renderLista() {
+    const ul = document.getElementById('listaOS');
+    const termo = (document.getElementById('buscaOS').value || '').trim().toLowerCase();
+    const termoPlaca = termo.replace(/[^a-z0-9]/g, '');
+
+    const lista = !termo ? listaCompleta : listaCompleta.filter(os => {
+        const alvo = `${os.cliente_nome} ${os.marca} ${os.modelo} ${os.servico} #${os.id}`.toLowerCase();
+        const placa = (os.placa || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        return alvo.includes(termo) || (termoPlaca && placa.includes(termoPlaca));
+    });
+
+    const total = listaCompleta.length;
+    document.getElementById('contagemOS').textContent = termo
+        ? `${lista.length} de ${total} atendimento${total === 1 ? '' : 's'}`
+        : `${total} atendimento${total === 1 ? '' : 's'} registrado${total === 1 ? '' : 's'}`;
+
+    if (lista.length === 0) {
+        ul.innerHTML = termo
+            ? `<li class="vazio"><strong>Nada encontrado para "${esc(termo)}"</strong>Tente pela placa, nome do cliente ou modelo.</li>`
+            : `<li class="vazio"><strong>Nenhum carro registrado ainda</strong>Preencha a nova entrada ao lado para gerar a primeira ordem de serviço.</li>`;
+        return;
+    }
+
+    ul.innerHTML = lista.map(os => `
+        <li class="os-item ${os.id === ultimoIdCriado ? 'novo' : ''}">
+            ${placaMini(os.placa)}
+            <div class="os-info">
+                <strong>${esc(os.cliente_nome)}</strong>
+                <small>${esc(os.marca)} ${esc(os.modelo)} · OS #${os.id}</small>
+                <div class="os-servico">${esc(os.servico)}</div>
+            </div>
+            <div class="os-valor">
+                <strong>${fmtValor(os.valor)}</strong>
+                <span>${fmtHoraCurta(os.data_criacao)}</span>
+            </div>
+            <button class="btn-recibo" onclick="abrirRecibo(${Number(os.id)})">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>
+                Recibo
+            </button>
+        </li>
+    `).join('');
+}
+
+const buscaOS = document.getElementById('buscaOS');
+if (buscaOS) buscaOS.addEventListener('input', renderLista);
+
+/* ---------- Recibo ---------- */
 
 async function abrirRecibo(id) {
     try {
         const res = await fetch(`/api/os/${id}`);
         const os = await res.json();
-        if (res.ok) {
-            document.getElementById('reciboConteudo').innerHTML = `
-                <div class="recibo-timbrado">
-                    <div class="recibo-header">
-                        ${logoBase64 ? `<img src="${logoBase64}" alt="Logo" style="max-height: 50px; margin-bottom: 5px;"><br>` : ''}
-                        <h2>${nomeLavajatoAtual}</h2>
-                        <p>Recibo de Serviço Automotivo</p>
-                    </div>
-                    <div class="recibo-body">
-                        <div class="info-group"><span>O.S:</span><span>#${os.id}</span></div>
-                        <div class="info-group"><span>Data:</span><span>${new Date(os.data_criacao).toLocaleString('pt-BR')}</span></div>
-                        <div class="info-group"><span>Cliente:</span><span>${os.cliente_nome}</span></div>
-                        ${os.cliente_fone ? `<div class="info-group"><span>Telefone:</span><span>${os.cliente_fone}</span></div>` : ''}
-                        <div class="info-group"><span>Veículo:</span><span>${os.marca} ${os.modelo}</span></div>
-                        <div class="info-group"><span>Placa:</span><span><strong>${os.placa || 'N/A'}</strong></span></div>
-                        <div class="info-group"><span>Serviço:</span><span><strong>${os.servico}</strong></span></div>
-                        <div class="info-group" style="color:#28a745; font-size:1.1rem; border-bottom:2px solid #007bff; padding-bottom:8px;">
-                            <span>Total:</span><span><strong>R$ ${os.valor.toFixed(2)}</strong></span>
-                        </div>
-                    </div>
+        if (!res.ok) return toast('Ordem de serviço não encontrada.', 'erro');
+
+        document.getElementById('reciboConteudo').innerHTML = `
+            <div class="recibo-timbrado">
+                <div class="recibo-header">
+                    ${logoBase64 ? `<img src="${esc(logoBase64)}" alt="Logo"><br>` : ''}
+                    <h2>${esc(nomeLavajatoAtual)}</h2>
+                    <p>Recibo de serviço · OS #${os.id}</p>
                 </div>
-            `;
-            document.getElementById('modalRecibo').style.display = 'flex';
-        }
+                <div class="recibo-placa">${placaMini(os.placa)}</div>
+                <div class="recibo-body">
+                    <div class="info-group"><span>Data</span><span>${fmtData(os.data_criacao)}</span></div>
+                    <div class="info-group"><span>Cliente</span><span>${esc(os.cliente_nome)}</span></div>
+                    ${os.cliente_fone ? `<div class="info-group"><span>Telefone</span><span>${esc(os.cliente_fone)}</span></div>` : ''}
+                    <div class="info-group"><span>Veículo</span><span>${esc(os.marca)} ${esc(os.modelo)}</span></div>
+                    <div class="info-group"><span>Serviço</span><span>${esc(os.servico)}</span></div>
+                    ${os.operador ? `<div class="info-group"><span>Atendente</span><span>${esc(os.operador)}</span></div>` : ''}
+                    <div class="recibo-total"><span>Total</span><strong>${fmtValor(os.valor)}</strong></div>
+                </div>
+                <p class="recibo-rodape">Obrigado pela preferência!</p>
+            </div>
+        `;
+        abrirModal('modalRecibo');
     } catch (err) {
-        alert('Erro ao gerar recibo.');
+        toast('Não foi possível abrir o recibo.', 'erro');
     }
 }
+
+/* ---------- Relatórios ---------- */
 
 async function abrirRelatorio(tipo) {
     try {
         const res = await fetch(`/api/relatorio/${tipo}`);
         const data = await res.json();
-        let htmlItens = '';
-        
-        if (data.itens.length === 0) {
-            htmlItens = `<tr><td colspan="4" style="text-align: center; color: #777;">Nenhum atendimento registado.</td></tr>`;
-        } else {
-            data.itens.forEach(item => {
-                htmlItens += `
-                    <tr>
-                        <td>#${item.id}</td>
-                        <td><strong>${item.cliente_nome}</strong><br><small>${item.marca} ${item.modelo} - Placa: ${item.placa || 'N/A'}</small></td>
-                        <td><span style="color: #0056b3; font-weight: 500;">${item.servico}</span></td>
-                        <td><strong>R$ ${item.valor.toFixed(2)}</strong></td>
-                    </tr>
-                `;
-            });
-        }
+        const titulos = { diario: 'Caixa diário', semanal: 'Últimos 7 dias', mensal: 'Últimos 30 dias' };
 
-        const titulos = { diario: 'Caixa Diário', semanal: 'Relatório Semanal (7 dias)', mensal: 'Relatório Mensal (30 dias)' };
+        const linhas = data.itens.length === 0
+            ? `<tr><td colspan="4" style="text-align:center; color:var(--texto-suave); padding:28px;">Nenhum atendimento neste período.</td></tr>`
+            : data.itens.map(item => `
+                <tr>
+                    <td>#${item.id}</td>
+                    <td><strong>${esc(item.cliente_nome)}</strong><br><small>${esc(item.marca)} ${esc(item.modelo)} · ${esc(item.placa || 'sem placa')}</small></td>
+                    <td>${esc(item.servico)}</td>
+                    <td class="num"><strong>${fmtValor(item.valor)}</strong></td>
+                </tr>`).join('');
 
         document.getElementById('relatorioConteudo').innerHTML = `
-            <div class="relatorio-impressao">
-                <div class="recibo-header" style="text-align: center; margin-bottom: 15px;">
-                    <h2>🚗 ${nomeLavajatoAtual}</h2>
-                    <p><strong>${titulos[tipo]}</strong></p>
-                    <p style="font-size: 0.8rem; color: #666;">Emitido em: ${new Date().toLocaleString('pt-BR')}</p>
-                </div>
-                
-                <div style="background: #e9ecef; padding: 12px; border-radius: 8px; margin-bottom: 15px; font-size: 0.95rem;">
-                    <p style="margin-bottom: 5px;"><strong>Total de Atendimentos:</strong> ${data.resumo.total_atendimentos || 0}</p>
-                    <p><strong>Faturamento Total:</strong> R$ ${(data.resumo.faturamento_total || 0).toFixed(2)}</p>
-                </div>
-
-                <h4>Histórico de Serviços Realizados:</h4>
-                <div style="width: 100%; margin-top: 8px;">
-                    <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
-                        <thead>
-                            <tr style="background: #f8f9fa; border-bottom: 2px solid #dee2e6;">
-                                <th style="padding: 8px; text-align: left;">ID</th>
-                                <th style="padding: 8px; text-align: left;">Cliente / Veículo</th>
-                                <th style="padding: 8px; text-align: left;">Serviço(s) Realizado(s)</th>
-                                <th style="padding: 8px; text-align: left;">Valor</th>
-                            </tr>
-                        </thead>
-                        <tbody>${htmlItens}</tbody>
-                    </table>
-                </div>
+            <h3>${titulos[tipo]}</h3>
+            <p class="sub">${esc(nomeLavajatoAtual)} · emitido em ${new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</p>
+            <div class="rel-resumo">
+                <div><span>Atendimentos</span><strong>${data.resumo.total_atendimentos || 0}</strong></div>
+                <div class="fat"><span>Faturamento</span><strong>${fmtValor(data.resumo.faturamento_total)}</strong></div>
+            </div>
+            <div class="rel-scroll">
+                <table class="rel-tabela">
+                    <thead><tr><th>OS</th><th>Cliente e veículo</th><th>Serviços</th><th class="num">Valor</th></tr></thead>
+                    <tbody>${linhas}</tbody>
+                </table>
             </div>
         `;
-        document.getElementById('modalRelatorio').style.display = 'flex';
+        abrirModal('modalRelatorio');
     } catch (err) {
-        alert('Erro ao carregar relatório.');
+        toast('Não foi possível carregar o relatório.', 'erro');
     }
 }
 
+/* ---------- Configurações ---------- */
+
+function renderPreviewLogo(src) {
+    document.getElementById('logoPreview').innerHTML = src
+        ? `<img src="${esc(src)}" alt="Logo atual"><span>Logo atual. Escolha outra imagem para trocar.</span>`
+        : `<div class="sem-logo">sem logo</div><span>Nenhuma logo enviada ainda.</span>`;
+}
+
 function abrirModalConfig() {
-    const inputNome = document.getElementById('inputNomeLavajato');
-    if (inputNome) inputNome.value = nomeLavajatoAtual;
-    document.getElementById('modalConfig').style.display = 'flex';
+    document.getElementById('inputNomeLavajato').value = nomeLavajatoAtual;
+    document.getElementById('inputLogoFile').value = '';
+    renderPreviewLogo(logoBase64);
+    abrirModal('modalConfig');
+}
+
+const inputLogo = document.getElementById('inputLogoFile');
+if (inputLogo) {
+    inputLogo.addEventListener('change', () => {
+        if (!inputLogo.files.length) return renderPreviewLogo(logoBase64);
+        const reader = new FileReader();
+        reader.onload = (ev) => renderPreviewLogo(ev.target.result);
+        reader.readAsDataURL(inputLogo.files[0]);
+    });
 }
 
 const configForm = document.getElementById('configForm');
 if (configForm) {
-    configForm.addEventListener('submit', async (e) => {
+    configForm.addEventListener('submit', (e) => {
         e.preventDefault();
-        const novoNome = document.getElementById('inputNomeLavajato').value;
+        const novoNome = document.getElementById('inputNomeLavajato').value.trim();
         const fileInput = document.getElementById('inputLogoFile');
 
-        let novaLogo = logoBase64;
         if (fileInput.files.length > 0) {
             const reader = new FileReader();
-            reader.onload = async function(event) {
-                novaLogo = event.target.result;
-                await salvarConfigServer(novoNome, novaLogo);
-            };
+            reader.onload = (ev) => salvarConfigServer(novoNome, ev.target.result);
             reader.readAsDataURL(fileInput.files[0]);
         } else {
-            await salvarConfigServer(novoNome, novaLogo);
+            salvarConfigServer(novoNome, logoBase64);
         }
     });
 }
@@ -246,19 +353,40 @@ async function salvarConfigServer(nome, logo) {
             body: JSON.stringify({ usuario: usuarioLogado, nome_lavajato: nome, logo_url: logo })
         });
         if (res.ok) {
-            alert('Configurações salvas com sucesso!');
-            location.reload();
+            fecharModal('modalConfig');
+            await carregarConfiguracoesLavajato();
+            toast('Alterações salvas.');
         } else {
-            alert('Erro ao salvar configurações.');
+            toast('Não foi possível salvar. Tente de novo.', 'erro');
         }
     } catch (err) {
-        alert('Erro de conexão ao salvar.');
+        toast('Sem conexão com o servidor. Nada foi salvo.', 'erro');
     }
+}
+
+/* ---------- Modais ---------- */
+
+function abrirModal(id) {
+    const modal = document.getElementById(id);
+    modal.style.display = 'flex';
+    modal.classList.add('aberto');
+    const foco = modal.querySelector('.close');
+    if (foco) foco.focus();
 }
 
 function fecharModal(id) {
     const modal = document.getElementById(id);
-    if (modal) modal.style.display = 'none';
+    if (!modal) return;
+    modal.style.display = 'none';
+    modal.classList.remove('aberto');
 }
+
+document.querySelectorAll('.modal').forEach(modal => {
+    modal.addEventListener('click', (e) => { if (e.target === modal) fecharModal(modal.id); });
+});
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') document.querySelectorAll('.modal.aberto').forEach(m => fecharModal(m.id));
+});
 
 carregarListaOS();

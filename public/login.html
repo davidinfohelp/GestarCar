@@ -3,31 +3,52 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login - GestarCar</title>
+    <meta name="theme-color" content="#18222f">
+    <title>Entrar · GestarCar</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 <body class="login-body">
-    <div class="login-card">
-        <h1>🚗 GestarCar</h1>
-        <p>Sistema Inteligente para Lavajatos</p>
-        
+    <main class="login-card">
+        <div class="login-placa" aria-hidden="true">
+            <div class="placa-mini"><span>GESTAR</span></div>
+        </div>
+        <h1>GestarCar</h1>
+        <p>Gestão para lava-jatos</p>
+
+        <div class="login-erro" id="loginErro" role="alert"></div>
+
         <form id="loginForm">
-            <div class="form-group">
-                <label for="usuario">Utilizador:</label>
-                <input type="text" id="usuario" required placeholder="Ex: admin ou operador">
+            <div class="campo">
+                <label for="usuario">Usuário</label>
+                <input type="text" id="usuario" required autocomplete="username" autofocus>
             </div>
-            <div class="form-group">
-                <label for="senha">Palavra-passe (Senha):</label>
-                <input type="password" id="senha" required placeholder="Sua senha">
+            <div class="campo">
+                <label for="senha">Senha</label>
+                <input type="password" id="senha" required autocomplete="current-password">
             </div>
-            <button type="submit" class="btn-primary">Entrar no Sistema</button>
+            <button type="submit" class="btn-primary" id="btnEntrar">Entrar</button>
         </form>
-    </div>
+    </main>
 
     <script>
+        const erroBox = document.getElementById('loginErro');
+        const btn = document.getElementById('btnEntrar');
+
+        function mostrarErro(msg) {
+            erroBox.textContent = msg;
+            erroBox.style.display = 'block';
+        }
+
         document.getElementById('loginForm').addEventListener('submit', async (e) => {
             e.preventDefault();
-            const usuario = document.getElementById('usuario').value;
+            erroBox.style.display = 'none';
+            btn.disabled = true;
+            btn.textContent = 'Entrando…';
+
+            const usuario = document.getElementById('usuario').value.trim();
             const senha = document.getElementById('senha').value;
 
             try {
@@ -42,12 +63,14 @@
                     localStorage.setItem('gestarcar_user', data.usuario);
                     localStorage.setItem('gestarcar_perfil', data.perfil);
                     window.location.href = 'index.html';
-                } else {
-                    alert(data.error);
+                    return;
                 }
+                mostrarErro('Usuário ou senha incorretos. Confira e tente de novo.');
             } catch (err) {
-                alert('Erro de conexão ao efetuar login.');
+                mostrarErro('Sem conexão com o servidor. Verifique a internet e tente de novo.');
             }
+            btn.disabled = false;
+            btn.textContent = 'Entrar';
         });
     </script>
 </body>
