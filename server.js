@@ -521,7 +521,7 @@ function respostaOS(req, os) {
 api.post('/os', exige('os'), wrap(async (req, res) => {
     const b = req.body;
     const cliente_nome = so(b.cliente_nome);
-    const cliente_fone = so(b.cliente_fone);
+    let cliente_fone = so(b.cliente_fone);
     const marca = so(b.marca), modelo = so(b.modelo);
     const placa = normPlaca(b.placa);
     const servico = so(b.servico);
@@ -551,6 +551,10 @@ api.post('/os', exige('os'), wrap(async (req, res) => {
         clienteId = r.lastId;
     } else if (cliente_fone) {
         await db.run(`UPDATE clientes SET telefone = COALESCE(NULLIF(telefone, ''), ?) WHERE id = ?`, [cliente_fone, clienteId]);
+    } else {
+        // sem telefone digitado: usa o do cadastro, para o recibo poder ir pelo WhatsApp
+        const c = await db.get('SELECT telefone FROM clientes WHERE id = ?', [clienteId]);
+        if (c?.telefone) cliente_fone = c.telefone;
     }
 
     // 2) Veículo: acha pela placa dentro do cliente, ou cadastra
