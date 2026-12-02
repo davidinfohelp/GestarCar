@@ -79,7 +79,10 @@ button, input { font: inherit; color: inherit; }
     overflow: hidden;
 }
 
-.marca-logo img { width: 100%; height: 100%; object-fit: cover; background: #fff; }
+.marca-logo img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+/* Logo enviada pelo lava-jato: mantém a proporção (logos largas não são cortadas) */
+.marca-logo:has(img) { width: auto; max-width: 168px; padding: 4px 8px; background: #fff; }
+.marca-logo:has(img) img { width: auto; max-width: 100%; height: 34px; }
 .marca-logo svg { width: 24px; height: 24px; }
 
 .marca h1 {
@@ -986,4 +989,9 @@ button, input { font: inherit; color: inherit; }
     .tipo-acesso { grid-template-columns: 1fr; }
     .cabeca-acoes { justify-content: stretch; }
     .cabeca-acoes .btn-acao { flex: 1; }
+}
+
+@media (max-width: 600px) {
+    .marca-logo:has(img) { max-width: 110px; }
+    .marca-logo:has(img) img { height: 28px; }
 }
