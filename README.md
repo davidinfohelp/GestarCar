@@ -58,7 +58,7 @@ No serviço do GestarCar, vá em **Environment** e cadastre:
 |---|---|
 | `TURSO_ORG` | nome da organização no Turso |
 | `TURSO_API_TOKEN` | token do `api-tokens mint` |
-| `TURSO_GROUP_TOKEN` | token do `group tokens create` |
+| `TURSO_GROUP_TOKEN` | opcional: sem ele, o servidor gera o token do grupo sozinho pela API |
 | `TURSO_MASTER_URL` | URL do banco master (`libsql://...`) |
 | `PUBLIC_URL` | `https://gestarcar.onrender.com` (endereço usado nos links dos recibos) |
 
