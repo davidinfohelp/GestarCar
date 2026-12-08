@@ -524,6 +524,8 @@ button, input { font: inherit; color: inherit; }
     display: inline-flex; align-items: center; gap: 6px;
 }
 .btn-recibo svg { width: 15px; height: 15px; }
+.os-acoes { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.recibo-editado { font-size: .8rem; color: var(--texto-suave); text-align: center; margin-top: 8px; font-style: italic; }
 .btn-recibo:hover { border-color: var(--mercosul); color: var(--mercosul); background: #fff; }
 
 .os-item.novo { animation: chegou 1.6s ease-out; }
@@ -782,7 +784,7 @@ button, input { font: inherit; color: inherit; }
     .os-item .os-info { grid-area: info; }
     .os-info strong, .os-info small, .os-servico { white-space: normal; }
     .os-item .os-valor { grid-area: valor; text-align: left; }
-    .os-item .btn-recibo { grid-area: recibo; justify-self: end; }
+    .os-item .os-acoes { grid-area: recibo; justify-self: end; }
     .rel-resumo strong { font-size: 1.5rem; }
 }
 

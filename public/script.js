@@ -385,10 +385,16 @@ function renderLista() {
                 <strong>${fmtValor(os.valor)}</strong>
                 <span>${fmtHoraCurta(os.data_criacao)}</span>
             </div>
+            <div class="os-acoes">
             <button class="btn-recibo" onclick="abrirRecibo(${Number(os.id)})">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>
                 Recibo
             </button>
+            <button class="btn-recibo btn-editar-os" onclick="abrirEditarOS(${Number(os.id)})" aria-label="Editar OS #${Number(os.id)}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+                Editar
+            </button>
+            </div>
         </li>
     `).join('');
 }
@@ -432,7 +438,8 @@ function mostrarRecibo(os) {
                 <div class="recibo-total"><span>Total</span><strong>${fmtValor(os.valor)}</strong></div>
             </div>
             <p class="recibo-rodape">Obrigado pela preferência!</p>
-        </div>`;
+        </div>
+        ${os.editado_em ? `<p class="recibo-editado no-print">Corrigido por ${esc(os.editado_por || '—')} em ${fmtData(os.editado_em)}</p>` : ''}`;
 
     const waLink = os.whatsapp
         ? `https://wa.me/${os.whatsapp}?text=${encodeURIComponent(mensagemWhatsApp(os))}`
@@ -451,11 +458,62 @@ function mostrarRecibo(os) {
             ${podeCompartilharArquivo ? `<button class="btn-linha" onclick="compartilharPDF(${Number(os.id)}, '${esc(os.recibo_url)}')">Compartilhar arquivo PDF</button>` : ''}
             <a class="btn-linha" href="${esc(os.recibo_url)}" target="_blank" rel="noopener">Abrir PDF</a>
             <button class="btn-linha" onclick="window.print()">Imprimir</button>
+            <button class="btn-linha" onclick="abrirEditarOS(${Number(os.id)})">Editar recibo</button>
         </div>`;
 
     abrirModal('modalRecibo');
     const w = $('btnWhats');
     if (w) w.focus();
+}
+
+/* ---------- Corrigir OS / recibo ---------- */
+
+async function abrirEditarOS(id) {
+    try {
+        const os = await api('/os/' + id);
+        fecharModal('modalRecibo');
+        $('eId').value = os.id;
+        $('tituloEditarOS').textContent = `Corrigir recibo · OS #${os.id}`;
+        $('eCliente').value = os.cliente_nome || '';
+        $('eFone').value = os.cliente_fone || '';
+        $('eMarca').value = os.marca || '';
+        $('eModelo').value = os.modelo || '';
+        $('ePlaca').value = os.placa || '';
+        $('eServico').value = os.servico || '';
+        $('eValor').value = Number(os.valor || 0).toFixed(2);
+        abrirModal('modalEditarOS');
+    } catch (err) { toast(err.message, 'erro'); }
+}
+
+if ($('editarOSForm')) {
+    mascaraFone($('eFone'));
+    $('ePlaca').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase(); });
+    $('editarOSForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = Number($('eId').value);
+        const btn = $('btnSalvarOS');
+        btn.disabled = true;
+        try {
+            const os = await api('/os/' + id, {
+                method: 'PUT',
+                body: {
+                    cliente_nome: $('eCliente').value,
+                    cliente_fone: $('eFone').value,
+                    marca: $('eMarca').value,
+                    modelo: $('eModelo').value,
+                    placa: $('ePlaca').value,
+                    servico: $('eServico').value,
+                    valor: $('eValor').value
+                }
+            });
+            toast(`Recibo da OS #${os.id} corrigido.`);
+            fecharModal('modalEditarOS');
+            carregarListaOS();
+            if (pode('relatorios')) atualizarCaixaHoje();
+            mostrarRecibo(os);
+        } catch (err) { toast(err.message, 'erro'); }
+        finally { btn.disabled = false; }
+    });
 }
 
 // No celular: envia o próprio arquivo PDF (o atendente escolhe o contato no WhatsApp)

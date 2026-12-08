@@ -275,7 +275,7 @@ app.get('/recibo/:empresaId/:token', wrap(async (req, res) => {
     res.set({
         'Content-Type': 'application/pdf',
         'Content-Disposition': `inline; filename="recibo-os-${os.id}.pdf"`,
-        'Cache-Control': 'private, max-age=300',
+        'Cache-Control': 'no-store', // o recibo pode ser corrigido depois
         'X-Robots-Tag': 'noindex'
     });
     res.send(pdf);
@@ -608,6 +608,37 @@ api.get('/os', exige('os'), wrap(async (req, res) => {
 api.get('/os/:id', exige('os'), wrap(async (req, res) => {
     const os = await req.db.get('SELECT * FROM os WHERE id = ?', [Number(req.params.id)]);
     if (!os) throw new ErroHttp(404, 'Ordem de serviço não encontrada.');
+    res.json(respostaOS(req, os));
+}));
+
+// Corrigir uma OS / recibo (o link do PDF continua o mesmo e já mostra os dados novos)
+api.put('/os/:id', exige('os'), wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    const atual = await req.db.get('SELECT * FROM os WHERE id = ?', [id]);
+    if (!atual) throw new ErroHttp(404, 'Ordem de serviço não encontrada.');
+
+    const b = req.body;
+    const cliente_nome = so(b.cliente_nome);
+    const cliente_fone = so(b.cliente_fone);
+    const marca = so(b.marca), modelo = so(b.modelo);
+    const placa = normPlaca(b.placa);
+    const servico = so(b.servico);
+    const valor = Number(b.valor);
+    if (!cliente_nome || !marca || !modelo || !servico) throw new ErroHttp(400, 'Preencha cliente, marca, modelo e serviço.');
+    if (!Number.isFinite(valor) || valor < 0) throw new ErroHttp(400, 'Informe um valor válido.');
+
+    await req.db.run(
+        `UPDATE os SET cliente_nome = ?, cliente_fone = ?, marca = ?, modelo = ?, placa = ?, servico = ?, valor = ?,
+         editado_em = ?, editado_por = ? WHERE id = ?`,
+        [cliente_nome, cliente_fone || null, marca, modelo, placa || null, servico, valor,
+         agoraISO(), req.usuario.nome, id]);
+
+    // Se a OS está ligada a um cliente sem telefone, aproveita o número corrigido
+    if (atual.cliente_id && cliente_fone) {
+        await req.db.run(`UPDATE clientes SET telefone = COALESCE(NULLIF(telefone, ''), ?) WHERE id = ?`, [cliente_fone, atual.cliente_id]);
+    }
+
+    const os = await req.db.get('SELECT * FROM os WHERE id = ?', [id]);
     res.json(respostaOS(req, os));
 }));
 

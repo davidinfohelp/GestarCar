@@ -342,6 +342,56 @@
         </div>
     </div>
 
+    <!-- Editar OS / recibo -->
+    <div id="modalEditarOS" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloEditarOS">
+        <div class="modal-content">
+            <button class="close" onclick="fecharModal('modalEditarOS')" aria-label="Fechar">&times;</button>
+            <h3 id="tituloEditarOS">Corrigir recibo</h3>
+            <p class="sub">O link do PDF que o cliente já recebeu continua valendo e passa a mostrar os dados corrigidos.</p>
+            <form id="editarOSForm" autocomplete="off">
+                <input type="hidden" id="eId">
+                <div class="linha-2">
+                    <div class="campo">
+                        <label for="eCliente">Cliente</label>
+                        <input type="text" id="eCliente" required>
+                    </div>
+                    <div class="campo">
+                        <label for="eFone">WhatsApp</label>
+                        <input type="tel" id="eFone" placeholder="(85) 99999-9999" inputmode="tel">
+                    </div>
+                </div>
+                <div class="linha-2">
+                    <div class="campo">
+                        <label for="eMarca">Marca</label>
+                        <input type="text" id="eMarca" required>
+                    </div>
+                    <div class="campo">
+                        <label for="eModelo">Modelo</label>
+                        <input type="text" id="eModelo" required>
+                    </div>
+                </div>
+                <div class="linha-2">
+                    <div class="campo">
+                        <label for="ePlaca">Placa</label>
+                        <input type="text" id="ePlaca" maxlength="8" placeholder="ABC1D23">
+                    </div>
+                    <div class="campo">
+                        <label for="eValor">Valor total (R$)</label>
+                        <input type="number" id="eValor" step="0.01" min="0" required inputmode="decimal">
+                    </div>
+                </div>
+                <div class="campo">
+                    <label for="eServico">Serviço</label>
+                    <input type="text" id="eServico" required>
+                </div>
+                <div class="modal-acoes">
+                    <button type="submit" class="btn-primary" id="btnSalvarOS">Salvar correção</button>
+                    <button type="button" class="btn-secondary" onclick="fecharModal('modalEditarOS')">Cancelar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Usuário -->
     <div id="modalUsuario" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloUsuario">
         <div class="modal-content">
