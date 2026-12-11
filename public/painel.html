@@ -558,11 +558,12 @@
                     </div>
                 </div>
                 <div class="campo">
-                    <label for="agServico">Serviço</label>
-                    <input type="text" id="agServico" list="listaServicosAgenda" placeholder="Lavagem completa">
-                    <datalist id="listaServicosAgenda">
-                        <option value="Lavagem Simples"><option value="Lavagem Completa"><option value="Lavagem Completa com Cera"><option value="Higienização de Bancos">
-                    </datalist>
+                    <p class="rotulo">Serviços <small class="opcional">pode marcar mais de um</small></p>
+                    <div class="servicos" id="agServicosChips"></div>
+                </div>
+                <div class="campo">
+                    <label for="agServico">Outro serviço ou detalhe</label>
+                    <input type="text" id="agServico" maxlength="150" placeholder="Polimento, motor, mancha no banco…">
                 </div>
                 <div class="campo">
                     <label for="agObs">Observação</label>

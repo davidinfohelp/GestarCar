@@ -1416,9 +1416,14 @@ function iniciarOS(id) {
     $('modelo').value = a.modelo || '';
     if (a.cliente_id) escolherCliente({ id: a.cliente_id, nome: a.cliente_nome, telefone: a.cliente_fone });
     else { limparClienteSilencioso(); $('cliente_nome').value = a.cliente_nome; $('cliente_fone').value = a.cliente_fone || ''; }
-    const chip = Array.from(document.querySelectorAll('input[name="servicoCheckbox"]'))
-        .find(cb => cb.value.toLowerCase() === (a.servico || '').toLowerCase());
-    if (chip) chip.checked = true; else $('servicoPersonalizado').value = a.servico || '';
+    // Marca os serviços conhecidos; o resto vai para "Outro serviço"
+    const resto = [];
+    for (const parte of (a.servico || '').split(' + ').map(s => s.trim()).filter(Boolean)) {
+        const chip = Array.from(document.querySelectorAll('input[name="servicoCheckbox"]'))
+            .find(cb => cb.value.toLowerCase() === parte.toLowerCase());
+        if (chip) chip.checked = true; else resto.push(parte);
+    }
+    $('servicoPersonalizado').value = resto.join(' + ');
     $('agendamento_id').value = a.id;
     $('avisoAgendaTexto').textContent = `Atendimento do agendamento de ${a.hora} · ${a.cliente_nome}`;
     $('avisoAgenda').hidden = false;
@@ -1452,9 +1457,20 @@ function abrirAgendamento(id) {
     $('agFone').value = a?.cliente_fone || '';
     $('agMarca').value = a?.marca || '';
     $('agModelo').value = a?.modelo || '';
-    $('agServico').value = a?.servico || '';
+    // Serviços: os mesmos da nova OS, em chips; o que não estiver na lista vai para "Outro"
+    const opcoes = Array.from(document.querySelectorAll('input[name="servicoCheckbox"]')).map(cb => cb.value);
+    const partes = (a?.servico || '').split(' + ').map(s => s.trim()).filter(Boolean);
+    $('agServicosChips').innerHTML = opcoes.map(s =>
+        `<label class="chip"><input type="checkbox" name="agServicoChip" value="${esc(s)}" ${partes.some(p => p.toLowerCase() === s.toLowerCase()) ? 'checked' : ''}><span>${esc(s)}</span></label>`).join('');
+    $('agServico').value = partes.filter(p => !opcoes.some(s => s.toLowerCase() === p.toLowerCase())).join(' + ');
     $('agObs').value = a?.observacao || '';
     abrirModal('modalAgendamento');
+}
+
+function servicosDoAgendamento() {
+    const marcados = Array.from(document.querySelectorAll('input[name="agServicoChip"]:checked')).map(c => c.value);
+    const outro = $('agServico').value.trim();
+    return [...marcados, ...(outro ? [outro] : [])].join(' + ');
 }
 
 mascaraFone($('agFone'));
@@ -1487,7 +1503,7 @@ $('agendamentoForm').addEventListener('submit', async (e) => {
                 data: $('agData').value, hora: $('agHora').value,
                 placa: $('agPlaca').value, cliente_nome: $('agNome').value, cliente_fone: $('agFone').value,
                 marca: $('agMarca').value, modelo: $('agModelo').value,
-                servico: $('agServico').value, observacao: $('agObs').value
+                servico: servicosDoAgendamento(), observacao: $('agObs').value
             }
         });
         fecharModal('modalAgendamento');

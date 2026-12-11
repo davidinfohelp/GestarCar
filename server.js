@@ -440,8 +440,13 @@ app.post('/api-publica/agenda/:slug', wrap(async (req, res) => {
     if (nome.length < 2) throw new ErroHttp(400, 'Informe o seu nome.');
     if (digitos(fone).length < 10) throw new ErroHttp(400, 'Informe o seu WhatsApp com DDD.');
     if (!dataValida(data) || !horaValida(hora)) throw new ErroHttp(400, 'Escolha o dia e o horário.');
-    const servico = so(b.servico).slice(0, 120);
-    if (ag.servicos.length && servico && !ag.servicos.includes(servico)) throw new ErroHttp(400, 'Escolha um dos serviços da lista.');
+    // Vários serviços da lista e/ou um pedido escrito pelo cliente
+    const marcados = (Array.isArray(b.servicos) ? b.servicos : (b.servico ? [b.servico] : []))
+        .map(so).filter(Boolean).slice(0, 10);
+    if (marcados.some(s => !ag.servicos.includes(s))) throw new ErroHttp(400, 'Escolha os serviços da lista.');
+    const outro = so(b.outro_servico).slice(0, 150);
+    if (!marcados.length && !outro) throw new ErroHttp(400, 'Escolha um serviço ou escreva o que precisa ser feito.');
+    const servico = [...new Set(marcados), ...(outro ? [outro] : [])].join(' + ').slice(0, 300);
 
     const hoje = agoraLocal().data;
     if (data < hoje || data > somarDias(hoje, AGENDA_DIAS_FRENTE)) throw new ErroHttp(400, 'Escolha um dia dentro dos próximos 30 dias.');
