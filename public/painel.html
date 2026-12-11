@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20261207">
+    <link rel="stylesheet" href="style.css?v=20261211">
 </head>
 <body>
     <header class="topbar">
@@ -25,6 +25,7 @@
 
             <nav class="abas" id="abas" aria-label="Seções">
                 <button class="aba ativa" data-view="atendimentos">Atendimentos</button>
+                <button class="aba" data-view="agenda" data-perm="os">Agenda <span class="aba-badge" id="agendaBadge" hidden></span></button>
                 <button class="aba" data-view="clientes" data-perm="clientes,os">Clientes</button>
                 <button class="aba" data-view="usuarios" data-perm="usuarios">Usuários</button>
             </nav>
@@ -87,6 +88,11 @@
             </div>
             <form id="osForm" autocomplete="off">
                 <input type="hidden" id="cliente_id">
+                <input type="hidden" id="agendamento_id">
+                <div class="aviso-agenda" id="avisoAgenda" hidden>
+                    <span id="avisoAgendaTexto"></span>
+                    <button type="button" onclick="desligarAgendamento()">não é deste agendamento</button>
+                </div>
                 <div class="bloco">
                     <label class="placa-campo" for="placa">
                         <div class="placa-faixa"><span class="bandeira" aria-hidden="true"></span>BRASIL<span style="width:18px"></span></div>
@@ -140,6 +146,27 @@
                 </div>
 
                 <div class="bloco">
+                    <p class="bloco-titulo">Vistoria de entrada <small class="opcional">marque o que o carro já tem</small></p>
+                    <div class="servicos checklist" id="checklistEntrada"></div>
+                    <div class="campo campo-extra">
+                        <label for="obsEntrada">Observação</label>
+                        <textarea id="obsEntrada" rows="2" maxlength="500" placeholder="Risco na porta traseira direita, para-choque solto…"></textarea>
+                    </div>
+                </div>
+
+                <div class="bloco">
+                    <div class="bloco-titulo linha-titulo">
+                        <span>Fotos de antes <small class="opcional">até 4</small></span>
+                        <label class="btn-linha pequeno btn-foto">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+                            Tirar foto
+                            <input type="file" id="fotosAntesInput" accept="image/*" multiple>
+                        </label>
+                    </div>
+                    <div class="fotos-grade" id="fotosAntesPrevia"></div>
+                </div>
+
+                <div class="bloco">
                     <div class="campo">
                         <label for="valor">Valor total</label>
                         <div class="valor-campo">
@@ -165,6 +192,30 @@
                 </div>
             </div>
             <ul class="lista" id="listaOS"></ul>
+        </section>
+    </main>
+
+    <!-- ============ AGENDA ============ -->
+    <main class="pagina view" id="view-agenda" hidden>
+        <section class="painel">
+            <div class="painel-cabeca">
+                <div>
+                    <h2>Agenda</h2>
+                    <p id="agendaResumo">Carregando…</p>
+                </div>
+                <div class="cabeca-acoes">
+                    <div class="dia-nav">
+                        <button type="button" class="btn-linha pequeno" onclick="mudarDia(-1)" aria-label="Dia anterior">&lsaquo;</button>
+                        <input type="date" id="agendaData" aria-label="Dia da agenda">
+                        <button type="button" class="btn-linha pequeno" onclick="mudarDia(1)" aria-label="Próximo dia">&rsaquo;</button>
+                        <button type="button" class="btn-linha pequeno" onclick="irHoje()">Hoje</button>
+                    </div>
+                    <button class="btn-linha" onclick="abrirAgendaConfig()" data-perm="config">Link de agendamento</button>
+                    <button class="btn-acao" onclick="abrirAgendamento()">Novo agendamento</button>
+                </div>
+            </div>
+            <div id="agendaPedidos"></div>
+            <ul class="lista" id="listaAgenda"></ul>
         </section>
     </main>
 
@@ -384,6 +435,14 @@
                     <label for="eServico">Serviço</label>
                     <input type="text" id="eServico" required>
                 </div>
+                <div class="campo">
+                    <p class="rotulo">Vistoria de entrada</p>
+                    <div class="servicos checklist" id="eChecklist"></div>
+                </div>
+                <div class="campo">
+                    <label for="eObsEntrada">Observação da vistoria</label>
+                    <textarea id="eObsEntrada" rows="2" maxlength="500"></textarea>
+                </div>
                 <div class="modal-acoes">
                     <button type="submit" class="btn-primary" id="btnSalvarOS">Salvar correção</button>
                     <button type="button" class="btn-secondary" onclick="fecharModal('modalEditarOS')">Cancelar</button>
@@ -428,8 +487,145 @@
         </div>
     </div>
 
+    <!-- Fotos de antes e depois -->
+    <div id="modalFotos" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloFotos">
+        <div class="modal-content largo">
+            <button class="close" onclick="fecharModal('modalFotos')" aria-label="Fechar">&times;</button>
+            <h3 id="tituloFotos">Fotos</h3>
+            <p class="sub">As fotos vão dentro do recibo em PDF que o cliente recebe. São apagadas sozinhas depois de 90 dias.</p>
+            <div class="fotos-secao">
+                <div class="bloco-titulo linha-titulo">
+                    <span>Antes</span>
+                    <label class="btn-linha pequeno btn-foto">Adicionar foto<input type="file" accept="image/*" multiple onchange="enviarFotos('antes', this)"></label>
+                </div>
+                <div class="fotos-grade" id="fotosAntes"></div>
+            </div>
+            <div class="fotos-secao">
+                <div class="bloco-titulo linha-titulo">
+                    <span>Depois</span>
+                    <label class="btn-linha pequeno btn-foto">Adicionar foto<input type="file" accept="image/*" multiple onchange="enviarFotos('depois', this)"></label>
+                </div>
+                <div class="fotos-grade" id="fotosDepois"></div>
+            </div>
+            <p class="envio-dica" id="fotosStatus" aria-live="polite"></p>
+            <div class="modal-acoes">
+                <button type="button" class="btn-primary" onclick="fecharModal('modalFotos'); abrirRecibo(fotosOSAtual)">Ver recibo e enviar no WhatsApp</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Agendamento -->
+    <div id="modalAgendamento" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloAgendamento">
+        <div class="modal-content">
+            <button class="close" onclick="fecharModal('modalAgendamento')" aria-label="Fechar">&times;</button>
+            <h3 id="tituloAgendamento">Novo agendamento</h3>
+            <p class="sub">Digite a placa: se o carro já veio antes, o cliente é preenchido sozinho.</p>
+            <form id="agendamentoForm" autocomplete="off">
+                <input type="hidden" id="agId">
+                <input type="hidden" id="agClienteId">
+                <div class="linha-2">
+                    <div class="campo">
+                        <label for="agData">Dia</label>
+                        <input type="date" id="agData" required>
+                    </div>
+                    <div class="campo">
+                        <label for="agHora">Horário</label>
+                        <input type="time" id="agHora" required step="300">
+                    </div>
+                </div>
+                <div class="campo">
+                    <label for="agPlaca">Placa</label>
+                    <input type="text" id="agPlaca" maxlength="8" placeholder="ABC1D23" class="input-placa">
+                </div>
+                <div class="linha-2">
+                    <div class="campo">
+                        <label for="agNome">Cliente</label>
+                        <input type="text" id="agNome" required>
+                    </div>
+                    <div class="campo">
+                        <label for="agFone">WhatsApp</label>
+                        <input type="tel" id="agFone" placeholder="(85) 99999-9999" inputmode="tel">
+                    </div>
+                </div>
+                <div class="linha-2">
+                    <div class="campo">
+                        <label for="agMarca">Marca</label>
+                        <input type="text" id="agMarca">
+                    </div>
+                    <div class="campo">
+                        <label for="agModelo">Modelo</label>
+                        <input type="text" id="agModelo">
+                    </div>
+                </div>
+                <div class="campo">
+                    <label for="agServico">Serviço</label>
+                    <input type="text" id="agServico" list="listaServicosAgenda" placeholder="Lavagem completa">
+                    <datalist id="listaServicosAgenda">
+                        <option value="Lavagem Simples"><option value="Lavagem Completa"><option value="Lavagem Completa com Cera"><option value="Higienização de Bancos">
+                    </datalist>
+                </div>
+                <div class="campo">
+                    <label for="agObs">Observação</label>
+                    <input type="text" id="agObs" maxlength="300" placeholder="Vai deixar a chave na portaria…">
+                </div>
+                <button type="submit" class="btn-primary" id="btnSalvarAgendamento">Salvar agendamento</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Link de agendamento online -->
+    <div id="modalAgendaConfig" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloAgendaConfig">
+        <div class="modal-content">
+            <button class="close" onclick="fecharModal('modalAgendaConfig')" aria-label="Fechar">&times;</button>
+            <h3 id="tituloAgendaConfig">Link de agendamento</h3>
+            <p class="sub">Divulgue no Instagram ou no status do WhatsApp. O cliente escolhe o horário e o pedido aparece aqui na Agenda para você aceitar.</p>
+            <form id="agendaConfigForm">
+                <label class="check-linha interruptor"><input type="checkbox" id="cfgOnline"> <span>Agendamento online ligado</span></label>
+                <div class="campo">
+                    <label for="cfgSlug">Endereço do link</label>
+                    <div class="slug-campo"><span id="cfgSlugPrefixo"></span><input type="text" id="cfgSlug" maxlength="40" pattern="[a-z0-9\-]{3,40}" autocapitalize="none" spellcheck="false"></div>
+                    <small class="campo-ajuda">Só letras minúsculas, números e hífen. Ex.: saibonito-lavajato</small>
+                </div>
+                <div class="link-pronto" id="cfgLinkPronto" hidden></div>
+                <div class="linha-2">
+                    <div class="campo">
+                        <label for="cfgAbre">Abre às</label>
+                        <input type="time" id="cfgAbre" required>
+                    </div>
+                    <div class="campo">
+                        <label for="cfgFecha">Último horário termina às</label>
+                        <input type="time" id="cfgFecha" required>
+                    </div>
+                </div>
+                <div class="linha-2">
+                    <div class="campo">
+                        <label for="cfgIntervalo">Um horário a cada</label>
+                        <select id="cfgIntervalo">
+                            <option value="15">15 minutos</option><option value="20">20 minutos</option><option value="30">30 minutos</option>
+                            <option value="40">40 minutos</option><option value="45">45 minutos</option><option value="60">1 hora</option>
+                            <option value="90">1 hora e meia</option><option value="120">2 horas</option>
+                        </select>
+                    </div>
+                    <div class="campo">
+                        <label for="cfgVagas">Carros por horário</label>
+                        <input type="number" id="cfgVagas" min="1" max="20" required>
+                    </div>
+                </div>
+                <div class="campo">
+                    <p class="rotulo">Dias de funcionamento</p>
+                    <div class="servicos dias" id="cfgDias"></div>
+                </div>
+                <div class="campo">
+                    <label for="cfgServicos">Serviços que o cliente pode escolher (um por linha)</label>
+                    <textarea id="cfgServicos" rows="4" placeholder="Lavagem simples&#10;Lavagem completa&#10;Higienização de bancos"></textarea>
+                </div>
+                <button type="submit" class="btn-primary">Salvar</button>
+            </form>
+        </div>
+    </div>
+
     <div class="toast-area" id="toastArea" aria-live="polite"></div>
 
-    <script src="script.js?v=20261207"></script>
+    <script src="script.js?v=20261211"></script>
 </body>
 </html>

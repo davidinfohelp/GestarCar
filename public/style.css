@@ -1095,3 +1095,107 @@ button, input { font: inherit; color: inherit; }
     .planos { grid-template-columns: 1fr; }
     .faixa-assinatura-inner { padding: 10px 16px; }
 }
+
+/* =========================================================
+   v3: vistoria de entrada, fotos e agenda
+   ========================================================= */
+
+.opcional { font-weight: 400; font-size: .8rem; color: var(--texto-suave); margin-left: 4px; }
+
+.campo textarea, .campo select {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--linha); border-radius: var(--raio-sm);
+    background: var(--papel); font: inherit; font-size: 1rem; resize: vertical;
+}
+.campo textarea:focus, .campo select:focus { outline: none; border-color: var(--mercosul); box-shadow: 0 0 0 3px var(--mercosul-claro); }
+
+/* Vistoria: marcado fica laranja, de alerta */
+.checklist .chip span { font-size: .86rem; padding: 6px 12px; }
+.chip-alerta input:checked + span { background: #b54708; border-color: #b54708; }
+.chip-alerta input:checked + span::before { background: #fff radial-gradient(circle, #b54708 40%, transparent 45%); }
+
+/* Botão de foto: o input fica invisível dentro do rótulo */
+.btn-foto { position: relative; cursor: pointer; }
+.btn-foto input[type=file] { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.btn-foto:focus-within { outline: 3px solid var(--mercosul); outline-offset: 2px; }
+
+.fotos-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.fotos-grade:empty { display: none; }
+.foto-mini { position: relative; aspect-ratio: 1; border-radius: var(--raio-sm); overflow: hidden; background: var(--espuma); border: 1px solid var(--linha); }
+.foto-mini img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; }
+.foto-mini button {
+    position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%;
+    border: none; background: rgba(24, 34, 47, .75); color: #fff; font-size: 1.05rem; line-height: 1; cursor: pointer;
+}
+.foto-mini button:hover { background: var(--erro); }
+.fotos-secao { margin-top: 16px; }
+.fotos-secao .texto-suave { padding: 6px 0; }
+
+/* Aviso de OS aberta a partir da agenda */
+.aviso-agenda {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    background: var(--mercosul-claro); color: var(--mercosul); font-weight: 600; font-size: .9rem;
+    padding: 10px 12px; border-radius: var(--raio-sm); margin-bottom: 16px;
+}
+.aviso-agenda button { border: none; background: #fff; color: var(--mercosul); border-radius: 999px; padding: 2px 10px; font-size: .78rem; cursor: pointer; }
+
+/* Selo de pedidos na aba Agenda */
+.aba-badge {
+    display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 4px;
+    border-radius: 999px; background: #e0632b; color: #fff; font-size: .75rem; font-weight: 700; vertical-align: 1px;
+}
+
+/* Agenda */
+.dia-nav { display: flex; align-items: center; gap: 6px; }
+.dia-nav input[type=date] {
+    padding: 6px 10px; border: 1px solid var(--linha); border-radius: var(--raio-sm); background: var(--papel); font: inherit;
+}
+.dia-nav .btn-linha.pequeno { font-size: 1rem; min-width: 34px; justify-content: center; }
+
+.ag-pedidos { margin: 16px 24px 0; padding: 14px 4px 0; background: #fff6ed; border: 1px solid #f9dbbf; border-radius: var(--raio-md); }
+.ag-pedidos .bloco-titulo { padding: 0 12px; color: #93370d; }
+.ag-pedidos .lista { padding-top: 0; }
+
+.ag-item {
+    display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 6px 16px;
+    padding: 12px; border-radius: var(--raio-md);
+}
+.ag-item + .ag-item { border-top: 1px solid var(--espuma); }
+.ag-item .os-acoes { grid-column: 2 / -1; justify-content: flex-start; }
+.ag-hora { text-align: center; line-height: 1.1; grid-row: 1 / span 2; align-self: start; }
+.ag-hora strong { display: block; font-family: var(--fonte-cond); font-weight: 700; font-size: 1.45rem; font-variant-numeric: tabular-nums; }
+.ag-hora span { font-size: .74rem; color: var(--texto-suave); }
+.ag-obs { font-style: italic; white-space: normal !important; }
+.ag-status {
+    font-size: .76rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap;
+    background: var(--espuma); color: var(--asfalto-2); align-self: start;
+}
+.st-pedido .ag-status { background: #fdead7; color: #93370d; }
+.st-marcado .ag-status { background: var(--mercosul-claro); color: var(--mercosul); }
+.st-chegou .ag-status { background: #fef7c3; color: #854a0e; }
+.st-concluido .ag-status { background: var(--caixa-claro); color: var(--caixa); }
+.st-faltou, .st-cancelado { opacity: .6; }
+.st-faltou .ag-status, .st-cancelado .ag-status { background: #fdecea; color: var(--erro); }
+.btn-recibo.destaque { background: var(--mercosul); border-color: var(--mercosul); color: #fff; font-weight: 600; }
+.btn-recibo.destaque:hover { background: #082f70; color: #fff; }
+.btn-wa { text-decoration: none; color: #178a45; border-color: #b7e4c7; }
+.btn-wa:hover { color: #116b35; border-color: #1fa855; }
+
+/* Configuração do link */
+.interruptor { font-weight: 600; margin-bottom: 10px; }
+.slug-campo { display: flex; align-items: stretch; border: 1px solid var(--linha); border-radius: var(--raio-sm); overflow: hidden; }
+.slug-campo span { display: grid; place-items: center; padding: 0 10px; background: var(--espuma); color: var(--texto-suave); font-size: .85rem; border-right: 1px solid var(--linha); white-space: nowrap; }
+.campo .slug-campo input { border: none; border-radius: 0; min-width: 0; }
+.slug-campo:focus-within { border-color: var(--mercosul); box-shadow: 0 0 0 3px var(--mercosul-claro); }
+.link-pronto { background: var(--caixa-claro); border-radius: var(--raio-md); padding: 12px; margin-bottom: 14px; font-size: .9rem; word-break: break-all; }
+.link-pronto a { color: var(--caixa); font-weight: 600; }
+.dias .chip span { padding: 6px 12px; }
+.input-placa { font-family: var(--fonte-cond); font-weight: 700; letter-spacing: .06em; font-size: 1.1rem !important; text-transform: uppercase; }
+
+@media (max-width: 600px) {
+    .ag-item { grid-template-columns: 54px 1fr; }
+    .ag-item .ag-status { grid-column: 2; justify-self: start; }
+    .dia-nav { flex: 1 1 100%; }
+    .dia-nav input[type=date] { flex: 1; }
+    .ag-pedidos { margin: 12px 12px 0; }
+}
+.fotos-grade > p { grid-column: 1 / -1; }

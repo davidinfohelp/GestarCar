@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#18222f">
+    <meta name="robots" content="noindex">
+    <title>Agendar horário</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css?v=20261211">
+    <style>
+        .ag-pub { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
+        .ag-topo { text-align: center; padding: 8px 0 18px; }
+        .ag-topo img { max-height: 64px; max-width: 200px; margin-bottom: 8px; }
+        .ag-topo h1 { font-family: var(--fonte-cond); font-size: 1.9rem; line-height: 1.1; }
+        .ag-topo p { color: var(--texto-suave); }
+        .ag-pub .painel { padding: 18px 18px 22px; }
+        .ag-pub .bloco + .bloco { margin-top: 18px; padding-top: 18px; border-top: 1px dashed var(--linha); }
+        .dias-rolagem { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
+        .dia-btn {
+            flex: 0 0 auto; scroll-snap-align: start; min-width: 72px; padding: 8px 10px; text-align: center;
+            border: 1px solid var(--linha); border-radius: var(--raio-md); background: var(--papel); cursor: pointer; line-height: 1.15;
+        }
+        .dia-btn small { display: block; font-size: .75rem; color: var(--texto-suave); text-transform: capitalize; }
+        .dia-btn strong { font-family: var(--fonte-cond); font-size: 1.35rem; }
+        .dia-btn[aria-pressed="true"] { background: var(--mercosul); border-color: var(--mercosul); color: #fff; }
+        .dia-btn[aria-pressed="true"] small { color: #dbe6fb; }
+        .horas { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; }
+        .hora-btn {
+            padding: 10px 6px; border: 1px solid var(--linha); border-radius: var(--raio-sm); background: var(--papel);
+            font-family: var(--fonte-cond); font-weight: 700; font-size: 1.15rem; cursor: pointer; font-variant-numeric: tabular-nums;
+        }
+        .hora-btn:disabled { opacity: .35; text-decoration: line-through; cursor: not-allowed; }
+        .hora-btn[aria-pressed="true"] { background: var(--mercosul); border-color: var(--mercosul); color: #fff; }
+        .hp { position: absolute; left: -9999px; }
+        .erro-msg { background: #fdecea; color: var(--erro); border-radius: var(--raio-sm); padding: 10px 12px; margin-top: 12px; font-size: .92rem; }
+        .ok-tela { text-align: center; padding: 26px 8px 10px; }
+        .ok-tela .ok-icone { width: 56px; height: 56px; border-radius: 50%; background: var(--caixa-claro); color: var(--caixa); display: grid; place-items: center; margin: 0 auto 12px; }
+        .ok-tela h2 { font-family: var(--fonte-cond); font-size: 1.6rem; margin-bottom: 6px; }
+        .ok-tela p { color: var(--texto-suave); margin-bottom: 16px; }
+        .rodape-pub { text-align: center; font-size: .78rem; color: var(--texto-suave); margin-top: 18px; }
+    </style>
+</head>
+<body>
+    <main class="ag-pub">
+        <header class="ag-topo" id="topo">
+            <h1>Carregando…</h1>
+        </header>
+
+        <section class="painel" id="painelForm" hidden>
+            <form id="form" autocomplete="on" novalidate>
+                <div class="bloco" id="blocoServico" hidden>
+                    <p class="bloco-titulo">1. Serviço</p>
+                    <div class="servicos" id="servicos"></div>
+                </div>
+
+                <div class="bloco">
+                    <p class="bloco-titulo" id="tituloDia">Dia</p>
+                    <div class="dias-rolagem" id="dias" role="group" aria-label="Escolha o dia"></div>
+                </div>
+
+                <div class="bloco">
+                    <p class="bloco-titulo" id="tituloHora">Horário</p>
+                    <div class="horas" id="horas" role="group" aria-label="Escolha o horário"><p class="texto-suave">Escolha o dia primeiro.</p></div>
+                </div>
+
+                <div class="bloco">
+                    <p class="bloco-titulo" id="tituloDados">Seus dados</p>
+                    <div class="campo">
+                        <label for="nome">Seu nome</label>
+                        <input type="text" id="nome" autocomplete="name" required maxlength="80">
+                    </div>
+                    <div class="campo">
+                        <label for="telefone">Seu WhatsApp</label>
+                        <input type="tel" id="telefone" autocomplete="tel" inputmode="tel" placeholder="(85) 99999-9999" required>
+                    </div>
+                    <div class="linha-2">
+                        <div class="campo">
+                            <label for="modelo">Carro</label>
+                            <input type="text" id="modelo" placeholder="Corolla prata" maxlength="40">
+                        </div>
+                        <div class="campo">
+                            <label for="placa">Placa (opcional)</label>
+                            <input type="text" id="placa" maxlength="8" placeholder="ABC1D23" class="input-placa">
+                        </div>
+                    </div>
+                    <div class="campo">
+                        <label for="observacao">Alguma observação? (opcional)</label>
+                        <input type="text" id="observacao" maxlength="300">
+                    </div>
+                    <input type="text" id="site" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+                </div>
+
+                <div class="erro-msg" id="erro" hidden role="alert"></div>
+                <button type="submit" class="btn-primary" id="btnEnviar">Pedir este horário</button>
+                <p class="rodape-pub">O lava-jato confirma o horário pelo WhatsApp.</p>
+            </form>
+        </section>
+
+        <section class="painel ok-tela" id="painelOk" hidden>
+            <div class="ok-icone"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></div>
+            <h2>Pedido enviado!</h2>
+            <p id="okTexto"></p>
+            <a class="btn-whatsapp" id="okWhats" target="_blank" rel="noopener" hidden>Falar com o lava-jato no WhatsApp</a>
+        </section>
+
+        <p class="rodape-pub">Agendamento pelo GestarCar</p>
+    </main>
+
+    <script>
+        const slug = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || '');
+        const $ = (id) => document.getElementById(id);
+        const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+        let info = null, escolha = { servico: '', data: '', hora: '' };
+
+        function somarDias(d, n) { return new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10); }
+        function diaLongo(d) {
+            const dt = new Date(d + 'T12:00:00Z');
+            return dt.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+        }
+
+        async function iniciar() {
+            try {
+                const r = await fetch('/api-publica/agenda/' + encodeURIComponent(slug));
+                const d = await r.json();
+                if (!r.ok) throw new Error(d.error || 'Link indisponível.');
+                info = d;
+            } catch (e) {
+                $('topo').innerHTML = `<h1>Agendamento indisponível</h1><p>${esc(e.message)}</p>`;
+                return;
+            }
+            document.title = `Agendar · ${info.nome}`;
+            $('topo').innerHTML = `${info.logo_url ? `<img src="${esc(info.logo_url)}" alt="">` : ''}
+                <h1>${esc(info.nome)}</h1><p>Escolha o dia e o horário da sua lavagem.</p>`;
+
+            let n = 1;
+            if (info.servicos.length) {
+                $('blocoServico').hidden = false;
+                $('servicos').innerHTML = info.servicos.map((s, i) =>
+                    `<label class="chip"><input type="radio" name="servico" value="${esc(s)}" ${i === 0 ? 'checked' : ''}><span>${esc(s)}</span></label>`).join('');
+                escolha.servico = info.servicos[0];
+                $('servicos').addEventListener('change', (e) => { escolha.servico = e.target.value; });
+                n = 2;
+            }
+            $('tituloDia').textContent = `${n}. Dia`;
+            $('tituloHora').textContent = `${n + 1}. Horário`;
+            $('tituloDados').textContent = `${n + 2}. Seus dados`;
+
+            const dias = [];
+            for (let d = info.hoje; d <= info.ate && dias.length < 21; d = somarDias(d, 1)) {
+                if (info.dias.includes(new Date(d + 'T12:00:00Z').getUTCDay())) dias.push(d);
+            }
+            $('dias').innerHTML = dias.map(d => {
+                const dt = new Date(d + 'T12:00:00Z');
+                const rot = d === info.hoje ? 'hoje' : d === somarDias(info.hoje, 1) ? 'amanhã' : SEMANA[dt.getUTCDay()];
+                return `<button type="button" class="dia-btn" data-dia="${d}" aria-pressed="false"><small>${rot}</small><strong>${d.slice(8, 10)}/${d.slice(5, 7)}</strong></button>`;
+            }).join('') || '<p class="texto-suave">Nenhum dia disponível no momento.</p>';
+            $('dias').addEventListener('click', (e) => {
+                const b = e.target.closest('.dia-btn');
+                if (b) escolherDia(b.dataset.dia);
+            });
+            $('painelForm').hidden = false;
+            if (dias.length) escolherDia(dias[0]);
+        }
+
+        async function escolherDia(d) {
+            escolha.data = d; escolha.hora = '';
+            document.querySelectorAll('.dia-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.dia === d)));
+            $('horas').innerHTML = '<p class="texto-suave">Buscando horários…</p>';
+            try {
+                const r = await fetch(`/api-publica/agenda/${encodeURIComponent(slug)}/horarios?data=${d}`);
+                const lista = await r.json();
+                if (!r.ok) throw new Error(lista.error);
+                if (!lista.length || !lista.some(h => h.livres > 0)) {
+                    $('horas').innerHTML = `<p class="texto-suave">Sem horários livres ${d === info.hoje ? 'hoje' : 'neste dia'}. Escolha outro dia.</p>`;
+                    return;
+                }
+                $('horas').innerHTML = lista.map(h =>
+                    `<button type="button" class="hora-btn" data-hora="${h.hora}" aria-pressed="false" ${h.livres > 0 ? '' : 'disabled aria-label="' + h.hora + ' ocupado"'}>${h.hora}</button>`).join('');
+            } catch {
+                $('horas').innerHTML = '<p class="texto-suave">Não foi possível carregar os horários. Tente de novo.</p>';
+            }
+        }
+
+        $('horas').addEventListener('click', (e) => {
+            const b = e.target.closest('.hora-btn');
+            if (!b || b.disabled) return;
+            escolha.hora = b.dataset.hora;
+            document.querySelectorAll('.hora-btn').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+        });
+
+        $('telefone').addEventListener('input', (e) => {
+            const d = e.target.value.replace(/\D/g, '').slice(0, 11);
+            e.target.value = d.length > 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
+                : d.length > 6 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
+                : d.length > 2 ? `(${d.slice(0, 2)}) ${d.slice(2)}` : d;
+        });
+        $('placa').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''); });
+
+        function erro(msg) { $('erro').textContent = msg; $('erro').hidden = !msg; }
+
+        $('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            erro('');
+            if (!escolha.data || !escolha.hora) return erro('Escolha o dia e o horário.');
+            if ($('nome').value.trim().length < 2) return erro('Informe o seu nome.');
+            if ($('telefone').value.replace(/\D/g, '').length < 10) return erro('Informe o seu WhatsApp com DDD.');
+            const btn = $('btnEnviar');
+            btn.disabled = true; btn.textContent = 'Enviando…';
+            try {
+                const r = await fetch('/api-publica/agenda/' + encodeURIComponent(slug), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        servico: escolha.servico, data: escolha.data, hora: escolha.hora,
+                        nome: $('nome').value, telefone: $('telefone').value,
+                        modelo: $('modelo').value, placa: $('placa').value,
+                        observacao: $('observacao').value, site: $('site').value
+                    })
+                });
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok) {
+                    if (r.status === 409) escolherDia(escolha.data);
+                    throw new Error(d.error || 'Não foi possível enviar. Tente de novo.');
+                }
+                $('painelForm').hidden = true;
+                $('okTexto').textContent = `Você pediu ${diaLongo(escolha.data)} às ${escolha.hora}${escolha.servico ? `, ${escolha.servico.toLowerCase()}` : ''}. O ${info.nome} vai confirmar pelo WhatsApp.`;
+                if (info.whatsapp) {
+                    const txt = `Olá! Acabei de pedir um horário pelo link: ${diaLongo(escolha.data)} às ${escolha.hora}. Meu nome é ${$('nome').value.trim()}.`;
+                    $('okWhats').href = `https://wa.me/${info.whatsapp}?text=${encodeURIComponent(txt)}`;
+                    $('okWhats').hidden = false;
+                }
+                $('painelOk').hidden = false;
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            } catch (err) {
+                erro(err.message);
+            } finally {
+                btn.disabled = false; btn.textContent = 'Pedir este horário';
+            }
+        });
+
+        iniciar();
+    </script>
+</body>
+</html>

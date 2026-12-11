@@ -110,7 +110,12 @@ async function iniciar() {
     if (assin && !assin.liberada) return mostrarBloqueio();
 
     if (pode('relatorios')) { $('adminPanel').style.display = 'block'; atualizarCaixaHoje(); }
-    if (pode('os')) carregarListaOS();
+    if (pode('os')) {
+        carregarListaOS();
+        carregarChecklist();
+        atualizarPendentes();
+        setInterval(atualizarPendentes, 60000);
+    }
     else mostrarView(pode('clientes') ? 'clientes' : pode('usuarios') ? 'usuarios' : 'atendimentos');
 }
 
@@ -149,6 +154,7 @@ function mostrarView(nome) {
     });
     if (nome === 'clientes') carregarClientes();
     if (nome === 'usuarios') carregarUsuarios();
+    if (nome === 'agenda') carregarAgenda();
 }
 
 $('abas').addEventListener('click', (e) => {
@@ -317,18 +323,36 @@ if (osForm) {
                     modelo: $('modelo').value.trim(),
                     placa: $('placa').value,
                     servico: servicos.join(' + '),
-                    valor: parseFloat($('valor').value)
+                    valor: parseFloat($('valor').value),
+                    checklist: checklistMarcado('chkEntrada'),
+                    observacao_entrada: $('obsEntrada').value.trim(),
+                    agendamento_id: $('agendamento_id').value || null
                 }
             });
             toast(`Ordem de serviço #${os.id} gerada.`);
+
+            // Fotos de antes: enviadas depois que a OS existe
+            const fotos = fotosAntesPendentes;
+            fotosAntesPendentes = [];
+            renderFotosPendentes();
+            if (fotos.length) {
+                btn.textContent = 'Enviando fotos…';
+                for (const imagem of fotos) {
+                    try { await api(`/os/${os.id}/fotos`, { method: 'POST', body: { tipo: 'antes', imagem } }); }
+                    catch (err) { toast('Uma foto não foi enviada: ' + err.message, 'erro'); }
+                }
+            }
+
             osForm.reset();
+            renderChecklist('checklistEntrada', 'chkEntrada', []);
+            desligarAgendamento();
             $('cliente_id').value = '';
             $('seloCliente').hidden = true;
             $('placaDica').textContent = '';
             ultimoIdCriado = os.id;
             carregarListaOS();
             if (pode('relatorios')) atualizarCaixaHoje();
-            mostrarRecibo(os);
+            mostrarRecibo(fotos.length ? await api('/os/' + os.id) : os);
         } catch (err) {
             toast(err.message, 'erro');
         } finally {
@@ -390,6 +414,10 @@ function renderLista() {
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>
                 Recibo
             </button>
+            <button class="btn-recibo" onclick="abrirFotos(${Number(os.id)})" aria-label="Fotos da OS #${Number(os.id)}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+                Fotos${os.n_fotos ? ` (${Number(os.n_fotos)})` : ''}
+            </button>
             <button class="btn-recibo btn-editar-os" onclick="abrirEditarOS(${Number(os.id)})" aria-label="Editar OS #${Number(os.id)}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
                 Editar
@@ -413,9 +441,13 @@ async function abrirRecibo(id) {
 function mensagemWhatsApp(os) {
     const primeiro = (os.cliente_nome || '').trim().split(/\s+/)[0] || '';
     const carro = `${os.marca} ${os.modelo}`.trim() + (os.placa ? ` (${os.placa})` : '');
+    const extras = [
+        os.checklist?.length || os.observacao_entrada ? 'a vistoria de entrada' : null,
+        os.fotos?.length ? 'as fotos de antes e depois' : null
+    ].filter(Boolean);
     return `Olá, ${primeiro}! Aqui está o recibo do seu ${carro} no ${empresa.nome_lavajato}.\n\n` +
         `Serviço: ${os.servico}\nTotal: ${fmtValor(os.valor)}\n\n` +
-        `Recibo em PDF: ${os.recibo_url}\n\nObrigado pela preferência!`;
+        `Recibo em PDF${extras.length ? ` (com ${extras.join(' e ')})` : ''}: ${os.recibo_url}\n\nObrigado pela preferência!`;
 }
 
 function mostrarRecibo(os) {
@@ -435,6 +467,8 @@ function mostrarRecibo(os) {
                 <div class="info-group"><span>Veículo</span><span>${esc(os.marca)} ${esc(os.modelo)}</span></div>
                 <div class="info-group"><span>Serviço</span><span>${esc(os.servico)}</span></div>
                 ${os.operador ? `<div class="info-group"><span>Atendente</span><span>${esc(os.operador)}</span></div>` : ''}
+                ${os.checklist?.length ? `<div class="info-group"><span>Vistoria</span><span>${os.checklist.map(esc).join(', ')}</span></div>` : ''}
+                ${os.observacao_entrada ? `<div class="info-group"><span>Observação</span><span>${esc(os.observacao_entrada)}</span></div>` : ''}
                 <div class="recibo-total"><span>Total</span><strong>${fmtValor(os.valor)}</strong></div>
             </div>
             <p class="recibo-rodape">Obrigado pela preferência!</p>
@@ -458,6 +492,7 @@ function mostrarRecibo(os) {
             ${podeCompartilharArquivo ? `<button class="btn-linha" onclick="compartilharPDF(${Number(os.id)}, '${esc(os.recibo_url)}')">Compartilhar arquivo PDF</button>` : ''}
             <a class="btn-linha" href="${esc(os.recibo_url)}" target="_blank" rel="noopener">Abrir PDF</a>
             <button class="btn-linha" onclick="window.print()">Imprimir</button>
+            <button class="btn-linha" onclick="abrirFotos(${Number(os.id)})">Fotos de antes e depois${os.fotos?.length ? ` (${os.fotos.length})` : ''}</button>
             <button class="btn-linha" onclick="abrirEditarOS(${Number(os.id)})">Editar recibo</button>
         </div>`;
 
@@ -481,6 +516,8 @@ async function abrirEditarOS(id) {
         $('ePlaca').value = os.placa || '';
         $('eServico').value = os.servico || '';
         $('eValor').value = Number(os.valor || 0).toFixed(2);
+        renderChecklist('eChecklist', 'chkEditar', os.checklist || []);
+        $('eObsEntrada').value = os.observacao_entrada || '';
         abrirModal('modalEditarOS');
     } catch (err) { toast(err.message, 'erro'); }
 }
@@ -503,7 +540,9 @@ if ($('editarOSForm')) {
                     modelo: $('eModelo').value,
                     placa: $('ePlaca').value,
                     servico: $('eServico').value,
-                    valor: $('eValor').value
+                    valor: $('eValor').value,
+                    checklist: checklistMarcado('chkEditar'),
+                    observacao_entrada: $('eObsEntrada').value
                 }
             });
             toast(`Recibo da OS #${os.id} corrigido.`);
@@ -1064,6 +1103,466 @@ async function exportar(tipo) {
 }
 
 /* =========================================================
+   Vistoria de entrada (checklist)
+   ========================================================= */
+
+let CHECKLIST = [];
+
+async function carregarChecklist() {
+    try { CHECKLIST = await api('/checklist-itens'); } catch { CHECKLIST = []; }
+    renderChecklist('checklistEntrada', 'chkEntrada', []);
+}
+
+function renderChecklist(idContainer, nome, marcados) {
+    const el = $(idContainer);
+    if (!el) return;
+    el.innerHTML = CHECKLIST.map(item => `
+        <label class="chip chip-alerta"><input type="checkbox" name="${nome}" value="${esc(item)}" ${marcados.includes(item) ? 'checked' : ''}><span>${esc(item)}</span></label>`).join('');
+}
+
+const checklistMarcado = (nome) =>
+    Array.from(document.querySelectorAll(`input[name="${nome}"]:checked`)).map(c => c.value);
+
+/* =========================================================
+   Fotos de antes e depois
+   ========================================================= */
+
+const FOTOS_POR_TIPO = 4;
+let fotosAntesPendentes = [];   // fotos tiradas antes de gerar a OS (data URLs já reduzidas)
+let fotosOSAtual = null;
+const cacheFotos = new Map();
+
+// Reduz a foto no próprio celular (até 1280 px, JPEG) antes de enviar: fica leve e rápida no 4G
+function reduzirFoto(arquivo, max = 1280, qualidade = 0.72) {
+    return new Promise((ok, falha) => {
+        const url = URL.createObjectURL(arquivo);
+        const img = new Image();
+        img.onload = () => {
+            const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+            const c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(img.naturalWidth * k));
+            c.height = Math.max(1, Math.round(img.naturalHeight * k));
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, c.width, c.height);
+            ctx.drawImage(img, 0, 0, c.width, c.height);
+            URL.revokeObjectURL(url);
+            ok(c.toDataURL('image/jpeg', qualidade));
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); falha(new Error('Não consegui abrir essa imagem.')); };
+        img.src = url;
+    });
+}
+
+function renderFotosPendentes() {
+    const el = $('fotosAntesPrevia');
+    if (!el) return;
+    el.innerHTML = fotosAntesPendentes.map((src, i) => `
+        <div class="foto-mini">
+            <img src="${src}" alt="Foto de antes ${i + 1}">
+            <button type="button" onclick="removerFotoPendente(${i})" aria-label="Remover foto ${i + 1}">&times;</button>
+        </div>`).join('');
+}
+
+function removerFotoPendente(i) {
+    fotosAntesPendentes.splice(i, 1);
+    renderFotosPendentes();
+}
+
+if ($('fotosAntesInput')) {
+    $('fotosAntesInput').addEventListener('change', async (e) => {
+        const arquivos = Array.from(e.target.files || []);
+        e.target.value = '';
+        for (const f of arquivos) {
+            if (fotosAntesPendentes.length >= FOTOS_POR_TIPO) { toast(`Até ${FOTOS_POR_TIPO} fotos de antes por OS.`, 'erro'); break; }
+            try { fotosAntesPendentes.push(await reduzirFoto(f)); } catch (err) { toast(err.message, 'erro'); }
+        }
+        renderFotosPendentes();
+    });
+}
+
+async function urlFoto(id) {
+    if (cacheFotos.has(id)) return cacheFotos.get(id);
+    const r = await fetch('/api/fotos/' + id, { headers: { Authorization: 'Bearer ' + token } });
+    if (!r.ok) return '';
+    const u = URL.createObjectURL(await r.blob());
+    cacheFotos.set(id, u);
+    return u;
+}
+
+async function abrirFotos(id) {
+    fecharModal('modalRecibo');
+    fotosOSAtual = id;
+    $('tituloFotos').textContent = `Fotos · OS #${id}`;
+    $('fotosStatus').textContent = '';
+    abrirModal('modalFotos');
+    await carregarFotos();
+}
+
+async function carregarFotos() {
+    try {
+        const os = await api('/os/' + fotosOSAtual);
+        for (const tipo of ['antes', 'depois']) {
+            const lista = (os.fotos || []).filter(f => f.tipo === tipo);
+            const el = $(tipo === 'antes' ? 'fotosAntes' : 'fotosDepois');
+            el.innerHTML = lista.length
+                ? lista.map((f, i) => `
+                    <div class="foto-mini" data-foto="${Number(f.id)}">
+                        <img alt="Foto de ${tipo} ${i + 1}">
+                        <button type="button" onclick="apagarFoto(${Number(f.id)})" aria-label="Apagar foto de ${tipo} ${i + 1}">&times;</button>
+                    </div>`).join('')
+                : `<p class="texto-suave">Nenhuma foto de ${tipo} ainda.</p>`;
+        }
+        document.querySelectorAll('#modalFotos [data-foto]').forEach(async (d) => {
+            const img = d.querySelector('img');
+            img.src = await urlFoto(d.dataset.foto);
+            img.addEventListener('click', () => window.open(img.src, '_blank'));
+        });
+    } catch (err) { toast(err.message, 'erro'); }
+}
+
+async function enviarFotos(tipo, input) {
+    const arquivos = Array.from(input.files || []);
+    input.value = '';
+    let enviadas = 0;
+    for (const f of arquivos) {
+        $('fotosStatus').textContent = `Enviando foto ${enviadas + 1} de ${arquivos.length}…`;
+        try {
+            const imagem = await reduzirFoto(f);
+            await api(`/os/${fotosOSAtual}/fotos`, { method: 'POST', body: { tipo, imagem } });
+            enviadas++;
+        } catch (err) { toast(err.message, 'erro'); break; }
+    }
+    $('fotosStatus').textContent = enviadas ? `${enviadas} foto${enviadas === 1 ? '' : 's'} enviada${enviadas === 1 ? '' : 's'}.` : '';
+    await carregarFotos();
+    carregarListaOS();
+}
+
+async function apagarFoto(id) {
+    if (!confirm('Apagar esta foto?')) return;
+    try {
+        await api('/fotos/' + id, { method: 'DELETE' });
+        cacheFotos.delete(String(id));
+        await carregarFotos();
+        carregarListaOS();
+    } catch (err) { toast(err.message, 'erro'); }
+}
+
+/* =========================================================
+   Agenda
+   ========================================================= */
+
+let agendaDia = null;
+let agendaDados = { itens: [], pedidos: [] };
+
+const STATUS_NOME = {
+    pedido: 'Pedido pelo link', marcado: 'Marcado', chegou: 'Em atendimento',
+    concluido: 'Concluído', faltou: 'Faltou', cancelado: 'Cancelado'
+};
+const DIAS_SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+
+function hojeISO() {
+    const d = new Date();
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+function somarDiasISO(data, n) {
+    return new Date(Date.parse(data + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+}
+function fmtDiaAgenda(data) {
+    const hoje = hojeISO();
+    if (data === hoje) return 'hoje';
+    if (data === somarDiasISO(hoje, 1)) return 'amanhã';
+    const d = new Date(data + 'T12:00:00Z');
+    return `${DIAS_SEMANA[d.getUTCDay()]}, ${data.slice(8, 10)}/${data.slice(5, 7)}`;
+}
+
+async function atualizarPendentes() {
+    try {
+        const r = await api('/agenda/pendentes');
+        const b = $('agendaBadge');
+        b.textContent = r.pedidos;
+        b.hidden = !r.pedidos;
+    } catch { /* silencioso */ }
+}
+
+async function carregarAgenda() {
+    if (!agendaDia) agendaDia = hojeISO();
+    $('agendaData').value = agendaDia;
+    try {
+        agendaDados = await api(`/agenda?de=${agendaDia}&ate=${agendaDia}`);
+        renderAgenda();
+        const b = $('agendaBadge');
+        b.textContent = agendaDados.pedidos.length;
+        b.hidden = !agendaDados.pedidos.length;
+    } catch (err) { $('agendaResumo').textContent = err.message; }
+}
+
+function mudarDia(n) { agendaDia = somarDiasISO(agendaDia || hojeISO(), n); carregarAgenda(); }
+function irHoje() { agendaDia = hojeISO(); carregarAgenda(); }
+$('agendaData').addEventListener('change', (e) => { if (e.target.value) { agendaDia = e.target.value; carregarAgenda(); } });
+
+function linkWhats(a, texto) {
+    return a.whatsapp ? `https://wa.me/${a.whatsapp}?text=${encodeURIComponent(texto)}` : null;
+}
+function primeiroNome(n) { return (n || '').trim().split(/\s+/)[0] || ''; }
+function carroDe(a) {
+    const c = [a.marca, a.modelo].filter(Boolean).join(' ');
+    return c ? c + (a.placa ? ` (${a.placa})` : '') : (a.placa || '');
+}
+function msgConfirmacao(a) {
+    return `Olá, ${primeiroNome(a.cliente_nome)}! Seu horário no ${empresa.nome_lavajato} está confirmado para ${fmtDiaAgenda(a.data)} às ${a.hora}` +
+        `${a.servico ? ` (${a.servico})` : ''}${carroDe(a) ? `, ${carroDe(a)}` : ''}.\n\nSe precisar mudar, é só avisar por aqui.`;
+}
+function msgLembrete(a) {
+    return `Olá, ${primeiroNome(a.cliente_nome)}! Passando para lembrar do seu horário ${fmtDiaAgenda(a.data)} às ${a.hora} no ${empresa.nome_lavajato}. Te esperamos!`;
+}
+function msgRecusa(a) {
+    return `Olá, ${primeiroNome(a.cliente_nome)}! Recebemos seu pedido para ${fmtDiaAgenda(a.data)} às ${a.hora}, mas esse horário não está disponível. Podemos marcar em outro horário?`;
+}
+
+function botaoWhats(a, texto, rotulo) {
+    const l = linkWhats(a, texto);
+    return l ? `<a class="btn-recibo btn-wa" href="${esc(l)}" target="_blank" rel="noopener">${rotulo}</a>` : '';
+}
+
+function itemAgendaHTML(a, mostrarData) {
+    const acoes = [];
+    if (a.status === 'pedido') {
+        acoes.push(`<button class="btn-recibo destaque" onclick="mudarStatus(${a.id}, 'marcado')">Aceitar</button>`);
+        acoes.push(botaoWhats(a, msgConfirmacao(a), 'Confirmar no WhatsApp'));
+        acoes.push(`<button class="btn-recibo" onclick="recusarPedido(${a.id})">Recusar</button>`);
+    } else if (a.status === 'marcado') {
+        acoes.push(`<button class="btn-recibo destaque" onclick="iniciarOS(${a.id})">Chegou: abrir OS</button>`);
+        acoes.push(botaoWhats(a, msgConfirmacao(a), 'Confirmar'));
+        acoes.push(botaoWhats(a, msgLembrete(a), 'Lembrar'));
+        acoes.push(`<button class="btn-recibo" onclick="abrirAgendamento(${a.id})">Editar</button>`);
+        acoes.push(`<button class="btn-recibo" onclick="mudarStatus(${a.id}, 'faltou')">Faltou</button>`);
+        acoes.push(`<button class="btn-recibo" onclick="cancelarAgendamento(${a.id})">Cancelar</button>`);
+    } else if (a.status === 'chegou') {
+        if (a.os_id) acoes.push(`<button class="btn-recibo" onclick="abrirRecibo(${Number(a.os_id)})">Ver OS #${Number(a.os_id)}</button>`);
+        acoes.push(`<button class="btn-recibo destaque" onclick="mudarStatus(${a.id}, 'concluido')">Concluído</button>`);
+    } else if (a.status === 'concluido') {
+        if (a.os_id) acoes.push(`<button class="btn-recibo" onclick="abrirRecibo(${Number(a.os_id)})">Ver OS #${Number(a.os_id)}</button>`);
+    } else {
+        acoes.push(`<button class="btn-recibo" onclick="mudarStatus(${a.id}, 'marcado')">Reabrir</button>`);
+    }
+    return `
+        <li class="ag-item st-${esc(a.status)}">
+            <div class="ag-hora">
+                <strong>${esc(a.hora)}</strong>
+                ${mostrarData ? `<span>${esc(fmtDiaAgenda(a.data))}</span>` : ''}
+            </div>
+            <div class="os-info">
+                <strong>${esc(a.cliente_nome)}</strong>
+                <small>${esc([carroDe(a), a.cliente_fone].filter(Boolean).join(' · ') || 'sem carro informado')}</small>
+                ${a.servico ? `<div class="os-servico">${esc(a.servico)}</div>` : ''}
+                ${a.observacao ? `<small class="ag-obs">${esc(a.observacao)}</small>` : ''}
+            </div>
+            <span class="ag-status">${STATUS_NOME[a.status] || esc(a.status)}${a.origem === 'online' && a.status !== 'pedido' ? ' · link' : ''}</span>
+            <div class="os-acoes">${acoes.filter(Boolean).join('')}</div>
+        </li>`;
+}
+
+function renderAgenda() {
+    const { itens, pedidos } = agendaDados;
+    const ativos = itens.filter(a => !['cancelado'].includes(a.status));
+    $('agendaResumo').textContent = `${fmtDiaAgenda(agendaDia).replace(/^./, c => c.toUpperCase())}: ` +
+        (ativos.length ? `${ativos.length} agendamento${ativos.length === 1 ? '' : 's'}` : 'nenhum agendamento');
+
+    $('agendaPedidos').innerHTML = pedidos.length ? `
+        <div class="ag-pedidos">
+            <p class="bloco-titulo">Pedidos pelo link esperando sua resposta (${pedidos.length})</p>
+            <ul class="lista">${pedidos.map(a => itemAgendaHTML(a, true)).join('')}</ul>
+        </div>` : '';
+
+    const doDia = itens.filter(a => a.status !== 'pedido');
+    $('listaAgenda').innerHTML = doDia.length
+        ? doDia.map(a => itemAgendaHTML(a, false)).join('')
+        : `<li class="vazio"><strong>Nenhum horário marcado ${fmtDiaAgenda(agendaDia) === 'hoje' ? 'hoje' : 'neste dia'}</strong>Use "Novo agendamento" ou divulgue o link de agendamento.</li>`;
+}
+
+const acharAgendamento = (id) => [...agendaDados.itens, ...agendaDados.pedidos].find(a => a.id === id);
+
+async function mudarStatus(id, status) {
+    try {
+        await api(`/agenda/${id}/status`, { method: 'POST', body: { status } });
+        if (status === 'marcado') toast('Horário marcado. Use "Confirmar" para avisar o cliente no WhatsApp.');
+        carregarAgenda();
+    } catch (err) { toast(err.message, 'erro'); }
+}
+
+async function recusarPedido(id) {
+    const a = acharAgendamento(id);
+    const l = a && linkWhats(a, msgRecusa(a));
+    if (!confirm(l ? 'Recusar este pedido? O WhatsApp abre com uma mensagem pronta oferecendo outro horário.' : 'Recusar este pedido?')) return;
+    if (l) window.open(l, '_blank', 'noopener');
+    await mudarStatus(id, 'cancelado');
+}
+
+async function cancelarAgendamento(id) {
+    if (!confirm('Cancelar este agendamento?')) return;
+    mudarStatus(id, 'cancelado');
+}
+
+// O carro chegou: leva os dados do agendamento para a nova OS
+function iniciarOS(id) {
+    const a = acharAgendamento(id);
+    if (!a) return;
+    mostrarView('atendimentos');
+    osForm.reset();
+    renderChecklist('checklistEntrada', 'chkEntrada', []);
+    $('placa').value = a.placa || '';
+    $('marca').value = a.marca || '';
+    $('modelo').value = a.modelo || '';
+    if (a.cliente_id) escolherCliente({ id: a.cliente_id, nome: a.cliente_nome, telefone: a.cliente_fone });
+    else { limparClienteSilencioso(); $('cliente_nome').value = a.cliente_nome; $('cliente_fone').value = a.cliente_fone || ''; }
+    const chip = Array.from(document.querySelectorAll('input[name="servicoCheckbox"]'))
+        .find(cb => cb.value.toLowerCase() === (a.servico || '').toLowerCase());
+    if (chip) chip.checked = true; else $('servicoPersonalizado').value = a.servico || '';
+    $('agendamento_id').value = a.id;
+    $('avisoAgendaTexto').textContent = `Atendimento do agendamento de ${a.hora} · ${a.cliente_nome}`;
+    $('avisoAgenda').hidden = false;
+    $('painelEntrada').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => $('valor').focus({ preventScroll: true }), 400);
+}
+
+function limparClienteSilencioso() {
+    $('cliente_id').value = '';
+    $('seloCliente').hidden = true;
+}
+
+function desligarAgendamento() {
+    if (!$('agendamento_id')) return;
+    $('agendamento_id').value = '';
+    $('avisoAgenda').hidden = true;
+}
+
+/* ---------- Novo / editar agendamento ---------- */
+
+function abrirAgendamento(id) {
+    const a = id ? acharAgendamento(id) : null;
+    $('agendamentoForm').reset();
+    $('agId').value = a?.id || '';
+    $('agClienteId').value = a?.cliente_id || '';
+    $('tituloAgendamento').textContent = a ? 'Editar agendamento' : 'Novo agendamento';
+    $('agData').value = a?.data || agendaDia || hojeISO();
+    $('agHora').value = a?.hora || '';
+    $('agPlaca').value = a?.placa || '';
+    $('agNome').value = a?.cliente_nome || '';
+    $('agFone').value = a?.cliente_fone || '';
+    $('agMarca').value = a?.marca || '';
+    $('agModelo').value = a?.modelo || '';
+    $('agServico').value = a?.servico || '';
+    $('agObs').value = a?.observacao || '';
+    abrirModal('modalAgendamento');
+}
+
+mascaraFone($('agFone'));
+$('agPlaca').addEventListener('input', async (e) => {
+    let v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7);
+    if (/^[A-Z]{3}\d{4}$/.test(v)) v = v.slice(0, 3) + '-' + v.slice(3);
+    e.target.value = v;
+    if (v.replace('-', '').length !== 7) return;
+    try {
+        const c = await api('/veiculos/placa/' + encodeURIComponent(v));
+        if (!c.encontrado) return;
+        $('agClienteId').value = c.cliente_id;
+        if (!$('agNome').value) $('agNome').value = c.cliente_nome || '';
+        if (!$('agFone').value) $('agFone').value = c.cliente_fone || '';
+        if (!$('agMarca').value) $('agMarca').value = c.marca || '';
+        if (!$('agModelo').value) $('agModelo').value = c.modelo || '';
+    } catch { /* placa nova */ }
+});
+
+$('agendamentoForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = $('agId').value;
+    const btn = $('btnSalvarAgendamento');
+    btn.disabled = true;
+    try {
+        const a = await api(id ? '/agenda/' + id : '/agenda', {
+            method: id ? 'PUT' : 'POST',
+            body: {
+                cliente_id: $('agClienteId').value || null,
+                data: $('agData').value, hora: $('agHora').value,
+                placa: $('agPlaca').value, cliente_nome: $('agNome').value, cliente_fone: $('agFone').value,
+                marca: $('agMarca').value, modelo: $('agModelo').value,
+                servico: $('agServico').value, observacao: $('agObs').value
+            }
+        });
+        fecharModal('modalAgendamento');
+        toast(id ? 'Agendamento atualizado.' : `Agendado para ${fmtDiaAgenda(a.data)} às ${a.hora}. Use "Confirmar" para avisar o cliente.`);
+        agendaDia = a.data;
+        carregarAgenda();
+    } catch (err) { toast(err.message, 'erro'); }
+    finally { btn.disabled = false; }
+});
+
+/* ---------- Link de agendamento online ---------- */
+
+const NOMES_DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+function mostrarLinkPronto(link) {
+    const el = $('cfgLinkPronto');
+    if (!link) { el.hidden = true; return; }
+    const texto = `Agende sua lavagem no ${empresa.nome_lavajato} pelo link: ${link}`;
+    el.innerHTML = `
+        <p>Seu link: <a href="${esc(link)}" target="_blank" rel="noopener">${esc(link)}</a></p>
+        <div class="envio-secundario">
+            <button type="button" class="btn-linha" onclick="copiarTexto('${esc(link)}')">Copiar link</button>
+            <a class="btn-linha" href="https://wa.me/?text=${encodeURIComponent(texto)}" target="_blank" rel="noopener">Divulgar no WhatsApp</a>
+        </div>`;
+    el.hidden = false;
+}
+
+async function copiarTexto(t) {
+    try { await navigator.clipboard.writeText(t); toast('Link copiado.'); }
+    catch { prompt('Copie o link:', t); }
+}
+
+async function abrirAgendaConfig() {
+    try {
+        const c = await api('/agenda-config');
+        $('cfgOnline').checked = c.online;
+        $('cfgSlugPrefixo').textContent = location.host + '/agendar/';
+        $('cfgSlug').value = c.slug || c.slug_sugerido;
+        $('cfgAbre').value = c.abre;
+        $('cfgFecha').value = c.fecha;
+        $('cfgIntervalo').value = String(c.intervalo);
+        $('cfgVagas').value = c.vagas;
+        $('cfgDias').innerHTML = NOMES_DIAS.map((n, i) => `
+            <label class="chip"><input type="checkbox" name="cfgDia" value="${i}" ${c.dias.includes(i) ? 'checked' : ''}><span>${n}</span></label>`).join('');
+        $('cfgServicos').value = (c.servicos.length ? c.servicos : ['Lavagem Simples', 'Lavagem Completa', 'Lavagem Completa com Cera', 'Higienização de Bancos']).join('\n');
+        mostrarLinkPronto(c.online ? c.link : null);
+        abrirModal('modalAgendaConfig');
+    } catch (err) { toast(err.message, 'erro'); }
+}
+
+$('cfgSlug').addEventListener('input', (e) => {
+    e.target.value = e.target.value.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9-]/g, '-');
+});
+
+$('agendaConfigForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+        const r = await api('/agenda-config', {
+            method: 'PUT',
+            body: {
+                online: $('cfgOnline').checked,
+                slug: $('cfgSlug').value,
+                abre: $('cfgAbre').value, fecha: $('cfgFecha').value,
+                intervalo: Number($('cfgIntervalo').value), vagas: Number($('cfgVagas').value),
+                dias: Array.from(document.querySelectorAll('input[name="cfgDia"]:checked')).map(c => Number(c.value)),
+                servicos: $('cfgServicos').value.split('\n').map(s => s.trim()).filter(Boolean)
+            }
+        });
+        toast($('cfgOnline').checked ? 'Agendamento online ligado.' : 'Configuração salva. O link está desligado.');
+        if (r.slug) $('cfgSlug').value = r.slug;
+        mostrarLinkPronto($('cfgOnline').checked ? r.link : null);
+    } catch (err) { toast(err.message, 'erro'); }
+});
+
+/* =========================================================
    Modais
    ========================================================= */
 
@@ -1071,7 +1570,7 @@ function abrirModal(id) {
     const modal = $(id);
     modal.style.display = 'flex';
     modal.classList.add('aberto');
-    const foco = modal.querySelector('input:not([type=hidden]):not([disabled]), .close');
+    const foco = modal.querySelector('input:not([type=hidden]):not([type=file]):not([disabled]), .close');
     if (foco) foco.focus();
 }
 

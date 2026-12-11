@@ -1,6 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const path = require('path');
+const fs = require('fs');
 const bancos = require('./lib/db');
 const { gerarReciboPDF } = require('./lib/pdf');
 const assinatura = require('./lib/assinatura');
@@ -99,6 +100,54 @@ function inicioPeriodo(tipo) {
     const meiaNoiteLocal = Date.UTC(agoraLocal.getUTCFullYear(), agoraLocal.getUTCMonth(), agoraLocal.getUTCDate());
     const dias = tipo === 'semanal' ? 6 : tipo === 'mensal' ? 29 : 0;
     return new Date(meiaNoiteLocal - dias * 86400000 - OFFSET_MS).toISOString();
+}
+
+// Data e hora atuais no fuso do Ceará: { data: 'AAAA-MM-DD', hora: 'HH:MM' }
+function agoraLocal() {
+    const iso = new Date(Date.now() + OFFSET_MS).toISOString();
+    return { data: iso.slice(0, 10), hora: iso.slice(11, 16) };
+}
+function somarDias(data, n) {
+    return new Date(Date.parse(data + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+}
+const diaDaSemana = (data) => new Date(data + 'T12:00:00Z').getUTCDay(); // 0 = domingo
+const dataValida = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d + 'T12:00:00Z'));
+const horaValida = (h) => /^([01]\d|2[0-3]):[0-5]\d$/.test(h);
+const minutos = (h) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+const hhmm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+
+/* ---------- Vistoria de entrada ---------- */
+
+const CHECKLIST_ITENS = [
+    'Batido', 'Arranhado', 'Amassado', 'Vidro trincado', 'Farol ou lanterna quebrado',
+    'Retrovisor danificado', 'Roda ou pneu danificado', 'Para-choque solto', 'Pintura queimada ou manchada',
+    'Objetos de valor no carro'
+];
+
+function limpaChecklist(lista) {
+    if (!Array.isArray(lista)) return [];
+    return [...new Set(lista.map(so).filter(i => CHECKLIST_ITENS.includes(i)))];
+}
+
+function lerChecklist(texto) {
+    try { return limpaChecklist(JSON.parse(texto || '[]')); } catch { return []; }
+}
+
+/* ---------- Fotos (arquivos no disco, fora do banco) ---------- */
+
+const FOTOS_DIR = process.env.FOTOS_DIR || path.join(bancos.DATA_DIR, 'fotos');
+const FOTOS_DIAS = Number(process.env.FOTOS_DIAS || 90);      // apagadas depois disso
+const FOTOS_MAX = Number(process.env.FOTOS_MAX || 4);         // por tipo (antes / depois) em cada OS
+const FOTO_MAX_BYTES = 2.5 * 1024 * 1024;
+
+const pastaFotos = (empresaId) => path.join(FOTOS_DIR, String(Number(empresaId)));
+function caminhoFoto(empresaId, arquivo) {
+    if (!/^[a-z0-9-]+\.jpg$/.test(arquivo)) throw new ErroHttp(404, 'Foto não encontrada.');
+    return path.join(pastaFotos(empresaId), arquivo);
+}
+
+async function fotosDaOS(db, osId) {
+    return db.all('SELECT id, tipo, arquivo, criado_em FROM fotos WHERE os_id = ? ORDER BY tipo, id', [osId]);
 }
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -265,12 +314,22 @@ app.get('/recibo/:empresaId/:token', wrap(async (req, res) => {
     if (!os) throw new ErroHttp(404, 'Recibo não encontrado.');
     const cfg = await db.get('SELECT * FROM config WHERE id = 1');
 
+    // Fotos de antes e depois vão dentro do PDF (o cliente não precisa de outro link)
+    const fotos = [];
+    for (const f of await fotosDaOS(db, os.id)) {
+        try { fotos.push({ tipo: f.tipo, jpeg: fs.readFileSync(caminhoFoto(empresaId, f.arquivo)) }); }
+        catch { /* foto apagada ou expirada */ }
+    }
+
     const pdf = gerarReciboPDF({
         empresa: cfg?.nome_lavajato || 'Lava-jato',
         telefoneEmpresa: cfg?.telefone || '',
         logo: cfg?.logo_url || null,
         valorFormatado: moeda.format(os.valor),
-        os: { ...os, data: fmtDataBR(os.data_criacao) }
+        os: { ...os, data: fmtDataBR(os.data_criacao) },
+        checklist: lerChecklist(os.checklist),
+        observacaoEntrada: os.observacao_entrada || '',
+        fotos
     });
     res.set({
         'Content-Type': 'application/pdf',
@@ -280,6 +339,128 @@ app.get('/recibo/:empresaId/:token', wrap(async (req, res) => {
     });
     res.send(pdf);
 }));
+
+/* =========================================================
+   Agendamento online (link público do lava-jato)
+   ========================================================= */
+
+const STATUS_OCUPA = ['pedido', 'marcado', 'chegou'];   // ocupam a vaga do horário
+const AGENDA_DIAS_FRENTE = 30;
+
+function lerServicos(texto) {
+    try { return (JSON.parse(texto || '[]') || []).map(so).filter(Boolean).slice(0, 30); } catch { return []; }
+}
+
+function configAgenda(cfg) {
+    return {
+        online: !!cfg?.agenda_online,
+        abre: cfg?.agenda_abre || '07:00',
+        fecha: cfg?.agenda_fecha || '17:00',
+        intervalo: Number(cfg?.agenda_intervalo) || 60,
+        vagas: Number(cfg?.agenda_vagas) || 1,
+        dias: String(cfg?.agenda_dias ?? '1,2,3,4,5,6').split(',').filter(d => d !== '').map(Number),
+        servicos: lerServicos(cfg?.agenda_servicos)
+    };
+}
+
+// Horários do dia com a quantidade de vagas livres
+async function horariosDoDia(db, ag, data) {
+    if (!ag.dias.includes(diaDaSemana(data))) return [];
+    const ocupados = await db.all(
+        `SELECT hora, COUNT(*) AS n FROM agendamentos WHERE data = ? AND status IN (${STATUS_OCUPA.map(() => '?').join(',')}) GROUP BY hora`,
+        [data, ...STATUS_OCUPA]);
+    const mapa = Object.fromEntries(ocupados.map(o => [o.hora, o.n]));
+    const agora = agoraLocal();
+    const lista = [];
+    for (let m = minutos(ag.abre); m < minutos(ag.fecha); m += ag.intervalo) {
+        const hora = hhmm(m);
+        if (data === agora.data && hora <= agora.hora) continue;   // já passou
+        lista.push({ hora, livres: Math.max(0, ag.vagas - (mapa[hora] || 0)) });
+    }
+    return lista;
+}
+
+// Acha o lava-jato pelo endereço do link; só responde se a agenda online estiver ligada e a assinatura em dia
+async function empresaDoLink(slug) {
+    const s = so(slug).toLowerCase();
+    if (!/^[a-z0-9-]{3,40}$/.test(s)) throw new ErroHttp(404, 'Link de agendamento não encontrado.');
+    const emp = await bancos.master().get('SELECT * FROM empresas WHERE agenda_slug = ?', [s]);
+    if (!emp) throw new ErroHttp(404, 'Link de agendamento não encontrado.');
+    const db = await bancos.bancoDaEmpresa(emp.id);
+    const cfg = await db.get('SELECT * FROM config WHERE id = 1');
+    const ag = configAgenda(cfg);
+    if (!ag.online || !assinatura.situacao(emp).liberada) {
+        throw new ErroHttp(404, 'O agendamento online deste lava-jato está desligado no momento. Chame pelo WhatsApp.');
+    }
+    return { emp, db, cfg, ag };
+}
+
+// Limite de pedidos por IP (evita robôs enchendo a agenda)
+const pedidosPorIp = new Map();
+function checaPedidos(ip) {
+    const agora = Date.now();
+    const lista = (pedidosPorIp.get(ip) || []).filter(t => agora - t < 3600000);
+    if (lista.length >= 5) throw new ErroHttp(429, 'Você já fez vários pedidos agora há pouco. Tente de novo mais tarde ou chame o lava-jato no WhatsApp.');
+    lista.push(agora);
+    pedidosPorIp.set(ip, lista);
+}
+
+app.get('/agendar/:slug', (req, res) => res.sendFile(path.join(__dirname, 'public', 'agendar.html')));
+
+app.get('/api-publica/agenda/:slug', wrap(async (req, res) => {
+    const { cfg, ag } = await empresaDoLink(req.params.slug);
+    const hoje = agoraLocal().data;
+    res.json({
+        nome: cfg.nome_lavajato,
+        logo_url: cfg.logo_url || null,
+        telefone: cfg.telefone || null,
+        whatsapp: foneWhatsApp(cfg.telefone),
+        servicos: ag.servicos,
+        dias: ag.dias,
+        hoje,
+        ate: somarDias(hoje, AGENDA_DIAS_FRENTE)
+    });
+}));
+
+app.get('/api-publica/agenda/:slug/horarios', wrap(async (req, res) => {
+    const { db, ag } = await empresaDoLink(req.params.slug);
+    const data = so(req.query.data);
+    const hoje = agoraLocal().data;
+    if (!dataValida(data) || data < hoje || data > somarDias(hoje, AGENDA_DIAS_FRENTE)) return res.json([]);
+    res.json(await horariosDoDia(db, ag, data));
+}));
+
+app.post('/api-publica/agenda/:slug', wrap(async (req, res) => {
+    const { db, cfg, ag } = await empresaDoLink(req.params.slug);
+    const b = req.body || {};
+    if (so(b.site)) return res.status(201).json({ ok: true });   // campo invisível: só robô preenche
+    const nome = so(b.nome).slice(0, 80);
+    const fone = so(b.telefone).slice(0, 20);
+    const data = so(b.data), hora = so(b.hora);
+    if (nome.length < 2) throw new ErroHttp(400, 'Informe o seu nome.');
+    if (digitos(fone).length < 10) throw new ErroHttp(400, 'Informe o seu WhatsApp com DDD.');
+    if (!dataValida(data) || !horaValida(hora)) throw new ErroHttp(400, 'Escolha o dia e o horário.');
+    const servico = so(b.servico).slice(0, 120);
+    if (ag.servicos.length && servico && !ag.servicos.includes(servico)) throw new ErroHttp(400, 'Escolha um dos serviços da lista.');
+
+    const hoje = agoraLocal().data;
+    if (data < hoje || data > somarDias(hoje, AGENDA_DIAS_FRENTE)) throw new ErroHttp(400, 'Escolha um dia dentro dos próximos 30 dias.');
+    const slot = (await horariosDoDia(db, ag, data)).find(h => h.hora === hora);
+    if (!slot) throw new ErroHttp(400, 'Esse horário não está disponível. Escolha outro.');
+    if (slot.livres < 1) throw new ErroHttp(409, 'Esse horário acabou de ser ocupado. Escolha outro.');
+
+    checaPedidos(req.ip);
+    const placa = normPlaca(b.placa).slice(0, 8);
+    const v = placa ? await db.get('SELECT cliente_id FROM veiculos WHERE placa = ? ORDER BY id DESC LIMIT 1', [placa]) : null;
+    await db.run(
+        `INSERT INTO agendamentos (cliente_id, cliente_nome, cliente_fone, placa, marca, modelo, servico, data, hora, observacao, status, origem, criado_em, criado_por)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pedido', 'online', ?, 'Link de agendamento')`,
+        [v?.cliente_id || null, nome, fone, placa || null, so(b.marca).slice(0, 40) || null, so(b.modelo).slice(0, 40) || null,
+         servico || null, data, hora, so(b.observacao).slice(0, 300) || null, agoraISO()]);
+    res.status(201).json({ ok: true, nome_lavajato: cfg.nome_lavajato, whatsapp: foneWhatsApp(cfg.telefone) });
+}));
+
+app.use('/api-publica', (req, res) => res.status(404).json({ error: 'Rota não encontrada.' }));
 
 /* =========================================================
    Rotas autenticadas
@@ -527,15 +708,19 @@ api.get('/veiculos/placa/:placa', podeVerClientes, wrap(async (req, res) => {
 
 /* ---------- Ordens de serviço ---------- */
 
-function respostaOS(req, os) {
+function respostaOS(req, os, fotos) {
     const fone = foneWhatsApp(os.cliente_fone);
     return {
         ...os,
         placa: fmtPlaca(os.placa),
+        checklist: lerChecklist(os.checklist),
         recibo_url: linkRecibo(req, req.usuario.empresa_id, os.recibo_token),
-        whatsapp: fone
+        whatsapp: fone,
+        ...(fotos ? { fotos: fotos.map(f => ({ id: f.id, tipo: f.tipo })) } : {})
     };
 }
+
+api.get('/checklist-itens', (req, res) => res.json(CHECKLIST_ITENS));
 
 api.post('/os', exige('os'), wrap(async (req, res) => {
     const b = req.body;
@@ -589,26 +774,78 @@ api.post('/os', exige('os'), wrap(async (req, res) => {
         }
     }
 
-    // 3) OS com token secreto do recibo
+    // 3) Agendamento de origem (o carro chegou)
+    let agendamentoId = b.agendamento_id ? Number(b.agendamento_id) : null;
+    if (agendamentoId && !(await db.get('SELECT id FROM agendamentos WHERE id = ?', [agendamentoId]))) agendamentoId = null;
+
+    // 4) OS com token secreto do recibo e a vistoria de entrada
     const token = crypto.randomBytes(16).toString('hex');
+    const checklist = limpaChecklist(b.checklist);
     const r = await db.run(
-        `INSERT INTO os (cliente_id, veiculo_id, cliente_nome, cliente_fone, marca, modelo, placa, servico, valor, operador, recibo_token, data_criacao)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO os (cliente_id, veiculo_id, cliente_nome, cliente_fone, marca, modelo, placa, servico, valor, operador, recibo_token, data_criacao,
+                         checklist, observacao_entrada, agendamento_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [clienteId, veiculoId, cliente_nome, cliente_fone || null, marca, modelo, placa || null, servico, valor,
-         req.usuario.nome, token, agoraISO()]);
+         req.usuario.nome, token, agoraISO(),
+         checklist.length ? JSON.stringify(checklist) : null, so(b.observacao_entrada).slice(0, 500) || null, agendamentoId]);
+    if (agendamentoId) {
+        await db.run(`UPDATE agendamentos SET status = 'chegou', os_id = ?, cliente_id = COALESCE(cliente_id, ?) WHERE id = ?`,
+            [r.lastId, clienteId, agendamentoId]);
+    }
     const os = await db.get('SELECT * FROM os WHERE id = ?', [r.lastId]);
-    res.status(201).json(respostaOS(req, os));
+    res.status(201).json(respostaOS(req, os, []));
 }));
 
 api.get('/os', exige('os'), wrap(async (req, res) => {
-    const lista = await req.db.all('SELECT * FROM os ORDER BY id DESC LIMIT 300');
+    const lista = await req.db.all(
+        'SELECT os.*, (SELECT COUNT(*) FROM fotos f WHERE f.os_id = os.id) AS n_fotos FROM os ORDER BY id DESC LIMIT 300');
     res.json(lista.map(o => respostaOS(req, o)));
 }));
 
 api.get('/os/:id', exige('os'), wrap(async (req, res) => {
     const os = await req.db.get('SELECT * FROM os WHERE id = ?', [Number(req.params.id)]);
     if (!os) throw new ErroHttp(404, 'Ordem de serviço não encontrada.');
-    res.json(respostaOS(req, os));
+    res.json(respostaOS(req, os, await fotosDaOS(req.db, os.id)));
+}));
+
+/* ---------- Fotos de antes e depois ---------- */
+
+api.post('/os/:id/fotos', exige('os'), wrap(async (req, res) => {
+    const osId = Number(req.params.id);
+    const os = await req.db.get('SELECT id FROM os WHERE id = ?', [osId]);
+    if (!os) throw new ErroHttp(404, 'Ordem de serviço não encontrada.');
+    const tipo = req.body.tipo === 'depois' ? 'depois' : 'antes';
+    const n = await req.db.get('SELECT COUNT(*) AS n FROM fotos WHERE os_id = ? AND tipo = ?', [osId, tipo]);
+    if (n.n >= FOTOS_MAX) throw new ErroHttp(400, `Cada OS aceita até ${FOTOS_MAX} fotos de ${tipo}. Apague uma para trocar.`);
+
+    const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body.imagem || ''));
+    if (!m) throw new ErroHttp(400, 'Envie a foto em JPEG.');
+    const buf = Buffer.from(m[1], 'base64');
+    if (buf.length < 1000 || buf[0] !== 0xFF || buf[1] !== 0xD8) throw new ErroHttp(400, 'Arquivo de foto inválido.');
+    if (buf.length > FOTO_MAX_BYTES) throw new ErroHttp(400, 'A foto ficou grande demais. Tente de novo.');
+
+    const arquivo = `${osId}-${tipo}-${crypto.randomBytes(8).toString('hex')}.jpg`;
+    fs.mkdirSync(pastaFotos(req.usuario.empresa_id), { recursive: true });
+    fs.writeFileSync(caminhoFoto(req.usuario.empresa_id, arquivo), buf);
+    const r = await req.db.run('INSERT INTO fotos (os_id, tipo, arquivo, criado_em) VALUES (?, ?, ?, ?)', [osId, tipo, arquivo, agoraISO()]);
+    res.status(201).json({ id: r.lastId, tipo });
+}));
+
+api.get('/fotos/:id', exige('os'), wrap(async (req, res) => {
+    const f = await req.db.get('SELECT * FROM fotos WHERE id = ?', [Number(req.params.id)]);
+    if (!f) throw new ErroHttp(404, 'Foto não encontrada.');
+    const arq = caminhoFoto(req.usuario.empresa_id, f.arquivo);
+    if (!fs.existsSync(arq)) throw new ErroHttp(404, 'Foto não encontrada.');
+    res.set('Cache-Control', 'private, max-age=86400');
+    res.type('jpg').send(fs.readFileSync(arq));
+}));
+
+api.delete('/fotos/:id', exige('os'), wrap(async (req, res) => {
+    const f = await req.db.get('SELECT * FROM fotos WHERE id = ?', [Number(req.params.id)]);
+    if (!f) throw new ErroHttp(404, 'Foto não encontrada.');
+    fs.rmSync(caminhoFoto(req.usuario.empresa_id, f.arquivo), { force: true });
+    await req.db.run('DELETE FROM fotos WHERE id = ?', [f.id]);
+    res.json({ ok: true });
 }));
 
 // Corrigir uma OS / recibo (o link do PDF continua o mesmo e já mostra os dados novos)
@@ -627,10 +864,15 @@ api.put('/os/:id', exige('os'), wrap(async (req, res) => {
     if (!cliente_nome || !marca || !modelo || !servico) throw new ErroHttp(400, 'Preencha cliente, marca, modelo e serviço.');
     if (!Number.isFinite(valor) || valor < 0) throw new ErroHttp(400, 'Informe um valor válido.');
 
+    // Vistoria: só muda se veio no pedido
+    const checklist = b.checklist !== undefined ? limpaChecklist(b.checklist) : lerChecklist(atual.checklist);
+    const obsEntrada = b.observacao_entrada !== undefined ? so(b.observacao_entrada).slice(0, 500) : (atual.observacao_entrada || '');
+
     await req.db.run(
         `UPDATE os SET cliente_nome = ?, cliente_fone = ?, marca = ?, modelo = ?, placa = ?, servico = ?, valor = ?,
-         editado_em = ?, editado_por = ? WHERE id = ?`,
+         checklist = ?, observacao_entrada = ?, editado_em = ?, editado_por = ? WHERE id = ?`,
         [cliente_nome, cliente_fone || null, marca, modelo, placa || null, servico, valor,
+         checklist.length ? JSON.stringify(checklist) : null, obsEntrada || null,
          agoraISO(), req.usuario.nome, id]);
 
     // Se a OS está ligada a um cliente sem telefone, aproveita o número corrigido
@@ -639,7 +881,127 @@ api.put('/os/:id', exige('os'), wrap(async (req, res) => {
     }
 
     const os = await req.db.get('SELECT * FROM os WHERE id = ?', [id]);
-    res.json(respostaOS(req, os));
+    res.json(respostaOS(req, os, await fotosDaOS(req.db, id)));
+}));
+
+/* ---------- Agenda ---------- */
+
+function respostaAgenda(a) {
+    return { ...a, placa: fmtPlaca(a.placa), whatsapp: foneWhatsApp(a.cliente_fone) };
+}
+
+function dadosAgendamento(b) {
+    const cliente_nome = so(b.cliente_nome).slice(0, 80);
+    const data = so(b.data), hora = so(b.hora);
+    if (cliente_nome.length < 2) throw new ErroHttp(400, 'Informe o nome do cliente.');
+    if (!dataValida(data)) throw new ErroHttp(400, 'Escolha a data.');
+    if (!horaValida(hora)) throw new ErroHttp(400, 'Escolha o horário.');
+    return {
+        cliente_id: b.cliente_id ? Number(b.cliente_id) : null,
+        cliente_nome, cliente_fone: so(b.cliente_fone).slice(0, 20) || null,
+        placa: normPlaca(b.placa).slice(0, 8) || null,
+        marca: so(b.marca).slice(0, 40) || null, modelo: so(b.modelo).slice(0, 40) || null,
+        servico: so(b.servico).slice(0, 200) || null, data, hora,
+        observacao: so(b.observacao).slice(0, 300) || null
+    };
+}
+
+api.get('/agenda', exige('os'), wrap(async (req, res) => {
+    const de = dataValida(so(req.query.de)) ? so(req.query.de) : agoraLocal().data;
+    const ate = dataValida(so(req.query.ate)) && so(req.query.ate) >= de ? so(req.query.ate) : de;
+    const itens = await req.db.all(
+        'SELECT * FROM agendamentos WHERE data >= ? AND data <= ? ORDER BY data, hora, id', [de, ate]);
+    const pedidos = await req.db.all(
+        `SELECT * FROM agendamentos WHERE status = 'pedido' AND data >= ? ORDER BY data, hora`, [agoraLocal().data]);
+    const cfg = await req.db.get('SELECT * FROM config WHERE id = 1');
+    res.json({ de, ate, hoje: agoraLocal().data, itens: itens.map(respostaAgenda), pedidos: pedidos.map(respostaAgenda), vagas: configAgenda(cfg).vagas });
+}));
+
+api.get('/agenda/pendentes', exige('os'), wrap(async (req, res) => {
+    const r = await req.db.get(`SELECT COUNT(*) AS n FROM agendamentos WHERE status = 'pedido' AND data >= ?`, [agoraLocal().data]);
+    res.json({ pedidos: r.n });
+}));
+
+api.post('/agenda', exige('os'), wrap(async (req, res) => {
+    const a = dadosAgendamento(req.body);
+    if (!a.cliente_id && a.placa) {
+        const v = await req.db.get('SELECT cliente_id FROM veiculos WHERE placa = ? ORDER BY id DESC LIMIT 1', [a.placa]);
+        if (v) a.cliente_id = v.cliente_id;
+    }
+    const r = await req.db.run(
+        `INSERT INTO agendamentos (cliente_id, cliente_nome, cliente_fone, placa, marca, modelo, servico, data, hora, observacao, status, origem, criado_em, criado_por)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'marcado', 'interno', ?, ?)`,
+        [a.cliente_id, a.cliente_nome, a.cliente_fone, a.placa, a.marca, a.modelo, a.servico, a.data, a.hora, a.observacao, agoraISO(), req.usuario.nome]);
+    res.status(201).json(respostaAgenda(await req.db.get('SELECT * FROM agendamentos WHERE id = ?', [r.lastId])));
+}));
+
+api.put('/agenda/:id', exige('os'), wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    const a = dadosAgendamento(req.body);
+    const r = await req.db.run(
+        `UPDATE agendamentos SET cliente_nome = ?, cliente_fone = ?, placa = ?, marca = ?, modelo = ?, servico = ?, data = ?, hora = ?, observacao = ?
+         WHERE id = ?`,
+        [a.cliente_nome, a.cliente_fone, a.placa, a.marca, a.modelo, a.servico, a.data, a.hora, a.observacao, id]);
+    if (!r.changes) throw new ErroHttp(404, 'Agendamento não encontrado.');
+    res.json(respostaAgenda(await req.db.get('SELECT * FROM agendamentos WHERE id = ?', [id])));
+}));
+
+const STATUS_AGENDA = ['pedido', 'marcado', 'chegou', 'concluido', 'faltou', 'cancelado'];
+
+api.post('/agenda/:id/status', exige('os'), wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    const status = so(req.body.status);
+    if (!STATUS_AGENDA.includes(status)) throw new ErroHttp(400, 'Situação inválida.');
+    const r = await req.db.run('UPDATE agendamentos SET status = ? WHERE id = ?', [status, id]);
+    if (!r.changes) throw new ErroHttp(404, 'Agendamento não encontrado.');
+    res.json(respostaAgenda(await req.db.get('SELECT * FROM agendamentos WHERE id = ?', [id])));
+}));
+
+/* ---------- Configuração do link de agendamento ---------- */
+
+function sugerirSlug(nome) {
+    return so(nome).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+        .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'meu-lavajato';
+}
+
+api.get('/agenda-config', exige('config'), wrap(async (req, res) => {
+    const cfg = await req.db.get('SELECT * FROM config WHERE id = 1');
+    const slug = req.empresa.agenda_slug || null;
+    res.json({
+        ...configAgenda(cfg),
+        slug,
+        slug_sugerido: slug || sugerirSlug(cfg?.nome_lavajato),
+        link: slug ? `${urlBase(req)}/agendar/${slug}` : null
+    });
+}));
+
+api.put('/agenda-config', exige('config'), wrap(async (req, res) => {
+    const b = req.body;
+    const abre = so(b.abre), fecha = so(b.fecha);
+    if (!horaValida(abre) || !horaValida(fecha) || minutos(fecha) <= minutos(abre)) throw new ErroHttp(400, 'Confira o horário de abrir e fechar.');
+    const intervalo = Math.round(Number(b.intervalo));
+    if (![15, 20, 30, 40, 45, 60, 90, 120].includes(intervalo)) throw new ErroHttp(400, 'Escolha o intervalo entre horários.');
+    const vagas = Math.round(Number(b.vagas));
+    if (!(vagas >= 1 && vagas <= 20)) throw new ErroHttp(400, 'Informe de 1 a 20 carros por horário.');
+    const dias = [...new Set((Array.isArray(b.dias) ? b.dias : []).map(Number).filter(d => d >= 0 && d <= 6))].sort();
+    if (!dias.length) throw new ErroHttp(400, 'Marque pelo menos um dia de funcionamento.');
+    const servicos = (Array.isArray(b.servicos) ? b.servicos : []).map(s => so(s).slice(0, 80)).filter(Boolean).slice(0, 30);
+    const online = !!b.online;
+
+    const slug = sugerirSlug(b.slug);
+    if (online || b.slug) {
+        if (slug.length < 3) throw new ErroHttp(400, 'O endereço do link precisa ter pelo menos 3 letras.');
+        const dono = await bancos.master().get('SELECT id FROM empresas WHERE agenda_slug = ?', [slug]);
+        if (dono && dono.id !== req.empresa.id) throw new ErroHttp(409, `O endereço "${slug}" já é usado por outro lava-jato. Escolha outro.`);
+        await bancos.master().run('UPDATE empresas SET agenda_slug = ? WHERE id = ?', [slug, req.empresa.id]);
+    }
+
+    await req.db.run(
+        `UPDATE config SET agenda_online = ?, agenda_abre = ?, agenda_fecha = ?, agenda_intervalo = ?, agenda_vagas = ?, agenda_dias = ?, agenda_servicos = ?
+         WHERE id = 1`,
+        [online ? 1 : 0, abre, fecha, intervalo, vagas, dias.join(','), JSON.stringify(servicos)]);
+    const salvo = (await bancos.master().get('SELECT agenda_slug FROM empresas WHERE id = ?', [req.empresa.id]))?.agenda_slug || null;
+    res.json({ ok: true, slug: salvo, link: salvo ? `${urlBase(req)}/agendar/${salvo}` : null });
 }));
 
 /* ---------- Relatórios ---------- */
@@ -821,6 +1183,7 @@ app.put('/api-master/empresas/:id', autenticarMaster, wrap(async (req, res) => {
         await m.run('DELETE FROM empresas WHERE id = ?', [e.id]);
         bancos.esquecerEmpresa(e.id);
         await bancos.removerBancoEmpresa(e.db_nome, e.db_url);
+        fs.rmSync(pastaFotos(e.id), { recursive: true, force: true });
         return res.json({ excluida: true });
     } else if (acao === 'desbloquear') {
         await m.run('UPDATE empresas SET bloqueada = 0 WHERE id = ?', [e.id]);
@@ -847,6 +1210,33 @@ app.use((err, req, res, next) => {
     res.status(status).json({ error: msg });
 });
 
+/* =========================================================
+   Limpeza diária: fotos com mais de FOTOS_DIAS dias são apagadas
+   (o checklist em texto continua guardado na OS)
+   ========================================================= */
+
+async function limparFotosAntigas() {
+    const limite = new Date(Date.now() - FOTOS_DIAS * 86400000).toISOString();
+    let apagadas = 0;
+    const empresas = await bancos.master().all('SELECT id FROM empresas WHERE db_url IS NOT NULL');
+    for (const e of empresas) {
+        try {
+            const db = await bancos.bancoDaEmpresa(e.id);
+            const velhas = await db.all('SELECT id, arquivo FROM fotos WHERE criado_em < ?', [limite]);
+            for (const f of velhas) {
+                fs.rmSync(caminhoFoto(e.id, f.arquivo), { force: true });
+                await db.run('DELETE FROM fotos WHERE id = ?', [f.id]);
+                apagadas++;
+            }
+        } catch (err) { console.error(`Limpeza de fotos da empresa ${e.id}:`, err.message); }
+    }
+    if (apagadas) console.log(`Limpeza: ${apagadas} foto(s) com mais de ${FOTOS_DIAS} dias apagada(s).`);
+}
+
 bancos.iniciar()
-    .then(() => app.listen(PORT, () => console.log(`GestarCar rodando na porta ${PORT}`)))
+    .then(() => {
+        app.listen(PORT, () => console.log(`GestarCar rodando na porta ${PORT}`));
+        setTimeout(() => limparFotosAntigas().catch(() => {}), 60 * 1000);
+        setInterval(() => limparFotosAntigas().catch(() => {}), 24 * 3600 * 1000);
+    })
     .catch((e) => { console.error('Não foi possível iniciar o banco:', e); process.exit(1); });

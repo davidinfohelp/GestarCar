@@ -110,3 +110,10 @@ Depois, faça **Manual Deploy → Deploy latest commit**. Para confirmar, abra `
 2. **Create cronjob** → URL `https://gestarcar.onrender.com/health` → a cada **10 minutos**.
 
 As 750 horas grátis por mês do Render cobrem um serviço ligado 24 horas.
+
+## Vistoria, fotos e agenda (v3)
+
+- **Vistoria de entrada:** na nova OS, marque o que o carro já tem (batido, arranhado, vidro trincado…) e escreva uma observação. Sai no recibo em PDF.
+- **Fotos de antes e depois:** até 4 de cada por OS (`FOTOS_MAX`). O celular reduz a foto antes de enviar. Os arquivos ficam no disco do servidor (`FOTOS_DIR`, padrão `data/fotos`), não no banco, e entram no PDF do recibo. São apagadas sozinhas depois de 90 dias (`FOTOS_DIAS`).
+- **Agenda:** aba Agenda com os horários do dia, confirmação e lembrete pelo WhatsApp e o botão "Chegou: abrir OS", que leva tudo para a nova OS.
+- **Link de agendamento:** em Agenda → Link de agendamento, ligue o agendamento online, escolha o endereço (`/agendar/seu-lavajato`), horários, carros por horário e serviços. Os pedidos aparecem na Agenda para aceitar ou recusar.
