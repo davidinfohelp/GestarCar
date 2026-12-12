@@ -6,6 +6,7 @@ const bancos = require('./lib/db');
 const { gerarReciboPDF } = require('./lib/pdf');
 const assinatura = require('./lib/assinatura');
 const email = require('./lib/email');
+const { limpaAvarias, lerAvarias } = require('./lib/avarias');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -352,6 +353,7 @@ app.get('/recibo/:empresaId/:token', wrap(async (req, res) => {
         valorFormatado: moeda.format(os.valor),
         os: { ...os, data: fmtDataBR(os.data_criacao) },
         checklist: lerChecklist(os.checklist),
+        avarias: lerAvarias(os.avarias),
         observacaoEntrada: os.observacao_entrada || '',
         fotos
     });
@@ -854,6 +856,7 @@ function respostaOS(req, os, fotos) {
         ...os,
         placa: fmtPlaca(os.placa),
         checklist: lerChecklist(os.checklist),
+        avarias: lerAvarias(os.avarias),
         recibo_url: linkRecibo(req, req.usuario.empresa_id, os.recibo_token),
         whatsapp: fone,
         ...(fotos ? { fotos: fotos.map(f => ({ id: f.id, tipo: f.tipo })) } : {})
@@ -921,13 +924,15 @@ api.post('/os', exige('os'), wrap(async (req, res) => {
     // 4) OS com token secreto do recibo e a vistoria de entrada
     const token = crypto.randomBytes(16).toString('hex');
     const checklist = limpaChecklist(b.checklist);
+    const avarias = limpaAvarias(b.avarias);
     const r = await db.run(
         `INSERT INTO os (cliente_id, veiculo_id, cliente_nome, cliente_fone, marca, modelo, placa, servico, valor, operador, recibo_token, data_criacao,
-                         checklist, observacao_entrada, agendamento_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                         checklist, observacao_entrada, agendamento_id, avarias)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [clienteId, veiculoId, cliente_nome, cliente_fone || null, marca, modelo, placa || null, servico, valor,
          req.usuario.nome, token, agoraISO(),
-         checklist.length ? JSON.stringify(checklist) : null, so(b.observacao_entrada).slice(0, 500) || null, agendamentoId]);
+         checklist.length ? JSON.stringify(checklist) : null, so(b.observacao_entrada).slice(0, 500) || null, agendamentoId,
+         avarias.length ? JSON.stringify(avarias) : null]);
     if (agendamentoId) {
         await db.run(`UPDATE agendamentos SET status = 'chegou', os_id = ?, cliente_id = COALESCE(cliente_id, ?) WHERE id = ?`,
             [r.lastId, clienteId, agendamentoId]);
@@ -1007,12 +1012,14 @@ api.put('/os/:id', exige('os'), wrap(async (req, res) => {
     // Vistoria: só muda se veio no pedido
     const checklist = b.checklist !== undefined ? limpaChecklist(b.checklist) : lerChecklist(atual.checklist);
     const obsEntrada = b.observacao_entrada !== undefined ? so(b.observacao_entrada).slice(0, 500) : (atual.observacao_entrada || '');
+    const avarias = b.avarias !== undefined ? limpaAvarias(b.avarias) : lerAvarias(atual.avarias);
 
     await req.db.run(
         `UPDATE os SET cliente_nome = ?, cliente_fone = ?, marca = ?, modelo = ?, placa = ?, servico = ?, valor = ?,
-         checklist = ?, observacao_entrada = ?, editado_em = ?, editado_por = ? WHERE id = ?`,
+         checklist = ?, observacao_entrada = ?, avarias = ?, editado_em = ?, editado_por = ? WHERE id = ?`,
         [cliente_nome, cliente_fone || null, marca, modelo, placa || null, servico, valor,
          checklist.length ? JSON.stringify(checklist) : null, obsEntrada || null,
+         avarias.length ? JSON.stringify(avarias) : null,
          agoraISO(), req.usuario.nome, id]);
 
     // Se a OS está ligada a um cliente sem telefone, aproveita o número corrigido

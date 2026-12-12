@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20261211">
+    <link rel="stylesheet" href="style.css?v=20261212">
 </head>
 <body>
     <header class="topbar">
@@ -155,7 +155,9 @@
                 </div>
 
                 <div class="bloco">
-                    <p class="bloco-titulo">Vistoria de entrada <small class="opcional">marque o que o carro já tem</small></p>
+                    <p class="bloco-titulo">Vistoria de entrada <small class="opcional">toque no carro onde já tem risco ou batida</small></p>
+                    <div id="carroEntrada"></div>
+                    <p class="rotulo gc-rotulo-check">Outros itens</p>
                     <div class="servicos checklist" id="checklistEntrada"></div>
                     <div class="campo campo-extra">
                         <label for="obsEntrada">Observação</label>
@@ -464,6 +466,7 @@
                 </div>
                 <div class="campo">
                     <p class="rotulo">Vistoria de entrada</p>
+                    <div id="eCarro"></div>
                     <div class="servicos checklist" id="eChecklist"></div>
                 </div>
                 <div class="campo">
@@ -658,6 +661,7 @@
 
     <div class="toast-area" id="toastArea" aria-live="polite"></div>
 
-    <script src="script.js?v=20261211"></script>
+    <script src="carro.js?v=20261212"></script>
+    <script src="script.js?v=20261212"></script>
 </body>
 </html>

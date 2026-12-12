@@ -331,6 +331,7 @@ if (osForm) {
                     servico: servicos.join(' + '),
                     valor: parseFloat($('valor').value),
                     checklist: checklistMarcado('chkEntrada'),
+                    avarias: carroEntrada.valor(),
                     observacao_entrada: $('obsEntrada').value.trim(),
                     agendamento_id: $('agendamento_id').value || null
                 }
@@ -351,6 +352,7 @@ if (osForm) {
 
             osForm.reset();
             renderChecklist('checklistEntrada', 'chkEntrada', []);
+            carroEntrada.definir([]);
             desligarAgendamento();
             $('cliente_id').value = '';
             $('seloCliente').hidden = true;
@@ -448,7 +450,7 @@ function mensagemWhatsApp(os) {
     const primeiro = (os.cliente_nome || '').trim().split(/\s+/)[0] || '';
     const carro = `${os.marca} ${os.modelo}`.trim() + (os.placa ? ` (${os.placa})` : '');
     const extras = [
-        os.checklist?.length || os.observacao_entrada ? 'a vistoria de entrada' : null,
+        os.checklist?.length || os.avarias?.length || os.observacao_entrada ? 'a vistoria de entrada' : null,
         os.fotos?.length ? 'as fotos de antes e depois' : null
     ].filter(Boolean);
     return `Olá, ${primeiro}! Aqui está o recibo do seu ${carro} no ${empresa.nome_lavajato}.\n\n` +
@@ -475,6 +477,7 @@ function mostrarRecibo(os) {
                 ${os.operador ? `<div class="info-group"><span>Atendente</span><span>${esc(os.operador)}</span></div>` : ''}
                 ${os.checklist?.length ? `<div class="info-group"><span>Vistoria</span><span>${os.checklist.map(esc).join(', ')}</span></div>` : ''}
                 ${os.observacao_entrada ? `<div class="info-group"><span>Observação</span><span>${esc(os.observacao_entrada)}</span></div>` : ''}
+                ${os.avarias?.length ? `<div class="recibo-avarias"><span>Avarias marcadas na entrada</span><div id="reciboCarro"></div></div>` : ''}
                 <div class="recibo-total"><span>Total</span><strong>${fmtValor(os.valor)}</strong></div>
             </div>
             <p class="recibo-rodape">Obrigado pela preferência!</p>
@@ -502,6 +505,7 @@ function mostrarRecibo(os) {
             <button class="btn-linha" onclick="abrirEditarOS(${Number(os.id)})">Editar recibo</button>
         </div>`;
 
+    if (os.avarias?.length && $('reciboCarro')) GCarro.montar($('reciboCarro'), { avarias: os.avarias, editavel: false });
     abrirModal('modalRecibo');
     const w = $('btnWhats');
     if (w) w.focus();
@@ -523,6 +527,7 @@ async function abrirEditarOS(id) {
         $('eServico').value = os.servico || '';
         $('eValor').value = Number(os.valor || 0).toFixed(2);
         renderChecklist('eChecklist', 'chkEditar', os.checklist || []);
+        carroEditar.definir(os.avarias || []);
         $('eObsEntrada').value = os.observacao_entrada || '';
         abrirModal('modalEditarOS');
     } catch (err) { toast(err.message, 'erro'); }
@@ -548,6 +553,7 @@ if ($('editarOSForm')) {
                     servico: $('eServico').value,
                     valor: $('eValor').value,
                     checklist: checklistMarcado('chkEditar'),
+                    avarias: carroEditar.valor(),
                     observacao_entrada: $('eObsEntrada').value
                 }
             });
@@ -1155,6 +1161,9 @@ async function exportar(tipo) {
    ========================================================= */
 
 let CHECKLIST = [];
+// Desenho do carro para marcar riscos e batidas (public/carro.js)
+const carroEntrada = GCarro.montar($('carroEntrada'), { avarias: [] });
+const carroEditar = GCarro.montar($('eCarro'), { avarias: [] });
 
 async function carregarChecklist() {
     try { CHECKLIST = await api('/checklist-itens'); } catch { CHECKLIST = []; }
@@ -1164,7 +1173,9 @@ async function carregarChecklist() {
 function renderChecklist(idContainer, nome, marcados) {
     const el = $(idContainer);
     if (!el) return;
-    el.innerHTML = CHECKLIST.map(item => `
+    // Riscos e batidas agora são marcados no desenho do carro; os itens antigos só aparecem se a OS já tinha
+    const NO_DESENHO = ['Batido', 'Arranhado', 'Amassado'];
+    el.innerHTML = CHECKLIST.filter(item => !NO_DESENHO.includes(item) || marcados.includes(item)).map(item => `
         <label class="chip chip-alerta"><input type="checkbox" name="${nome}" value="${esc(item)}" ${marcados.includes(item) ? 'checked' : ''}><span>${esc(item)}</span></label>`).join('');
 }
 
@@ -1459,6 +1470,7 @@ function iniciarOS(id) {
     mostrarView('atendimentos');
     osForm.reset();
     renderChecklist('checklistEntrada', 'chkEntrada', []);
+    carroEntrada.definir([]);
     $('placa').value = a.placa || '';
     $('marca').value = a.marca || '';
     $('modelo').value = a.modelo || '';
