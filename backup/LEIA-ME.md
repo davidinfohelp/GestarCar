@@ -24,7 +24,7 @@ cd /opt/gestarcar && git pull && bash backup/instalar-backup.sh
 No **PC (PowerShell)**:
 ```powershell
 winget install Rclone.Rclone
-rclone authorize "drive" "eyJzY29wZSI6ImRyaXZlLmZpbGUifQ=="
+rclone authorize "drive" "eyJzY29wZSI6ImRyaXZlLmZpbGUifQ"
 ```
 O navegador abre: entre na conta Google e permita. O rclone só enxerga os arquivos que ele mesmo criar no Drive.
 Ele mostra um código entre `--->` e `<---End paste`. Copie só o `{...}`.
