@@ -35,6 +35,12 @@
                 <input type="password" id="senha" required autocomplete="current-password">
             </div>
             <button type="submit" class="btn-primary" id="btnEntrar">Entrar</button>
+            <p class="login-esqueci"><button type="button" id="btnEsqueci" aria-expanded="false" aria-controls="boxEsqueci">Esqueci minha senha</button></p>
+            <div class="login-nota" id="boxEsqueci" hidden>
+                <p><strong>Funcionário:</strong> peça ao administrador do lava-jato. Ele define uma senha nova para você em <em>Usuários</em>.</p>
+                <p><strong>Administrador:</strong> fale com o suporte do GestarCar pelo WhatsApp. Conferimos os dados do lava-jato e enviamos uma senha provisória.</p>
+                <a class="btn-primary btn-whats" id="linkSuporte" href="#" target="_blank" rel="noopener">Falar com o suporte no WhatsApp</a>
+            </div>
         </form>
 
         <form id="cadastroForm" role="tabpanel" aria-labelledby="abaCriar" hidden>
@@ -97,6 +103,19 @@
         document.getElementById('abaEntrar').onclick = () => trocarAba(false);
         document.getElementById('abaCriar').onclick = () => trocarAba(true);
         if (location.hash === '#criar') trocarAba(true);
+
+        let foneSuporte = '5585991498043';
+        fetch('/api-publica/suporte').then(r => r.json()).then(d => { if (d.whatsapp) foneSuporte = d.whatsapp; }).catch(() => {});
+        document.getElementById('btnEsqueci').onclick = (e) => {
+            const box = document.getElementById('boxEsqueci');
+            box.hidden = !box.hidden;
+            e.currentTarget.setAttribute('aria-expanded', String(!box.hidden));
+        };
+        document.getElementById('linkSuporte').addEventListener('click', (e) => {
+            const u = document.getElementById('usuario').value.trim();
+            const msg = `Olá! Esqueci a senha do GestarCar.${u ? ' Meu usuário é: ' + u + '.' : ''} Nome do lava-jato: `;
+            e.currentTarget.href = `https://wa.me/${foneSuporte}?text=${encodeURIComponent(msg)}`;
+        });
 
         const cUsuario = document.getElementById('cUsuario');
         cUsuario.addEventListener('input', () => {

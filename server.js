@@ -405,6 +405,9 @@ function checaPedidos(ip) {
     pedidosPorIp.set(ip, lista);
 }
 
+// WhatsApp do suporte (usado no "Esqueci minha senha" da tela de login)
+app.get('/api-publica/suporte', (req, res) => res.json({ whatsapp: assinatura.CONFIG.contatoWhatsApp }));
+
 app.get('/agendar/:slug', (req, res) => res.sendFile(path.join(__dirname, 'public', 'agendar.html')));
 
 app.get('/api-publica/agenda/:slug', wrap(async (req, res) => {
@@ -1190,6 +1193,21 @@ app.put('/api-master/empresas/:id', autenticarMaster, wrap(async (req, res) => {
         await bancos.removerBancoEmpresa(e.db_nome, e.db_url);
         fs.rmSync(pastaFotos(e.id), { recursive: true, force: true });
         return res.json({ excluida: true });
+    } else if (acao === 'redefinir_senha') {
+        // Senha esquecida: gera uma senha provisória para o usuário (padrão: o admin do lava-jato)
+        const nomeUsuario = so(req.body.usuario).toLowerCase();
+        const alvo = nomeUsuario
+            ? await m.get('SELECT * FROM usuarios WHERE empresa_id = ? AND usuario = ?', [e.id, nomeUsuario])
+            : await m.get(`SELECT * FROM usuarios WHERE empresa_id = ? AND perfil = 'admin' ORDER BY id LIMIT 1`, [e.id]);
+        if (!alvo) throw new ErroHttp(404, 'Usuário não encontrado neste lava-jato.');
+        const letras = 'abcdefghjkmnpqrstuvwxyz23456789'; // sem letras e números parecidos (l, 1, o, 0)
+        const provisoria = Array.from(crypto.randomBytes(8), b => letras[b % letras.length]).join('');
+        await m.run('UPDATE usuarios SET senha_hash = ? WHERE id = ?', [hashSenha(provisoria), alvo.id]);
+        await m.run('DELETE FROM sessoes WHERE usuario_id = ?', [alvo.id]); // derruba quem estava logado
+        return res.json({ usuario: alvo.usuario, nome: alvo.nome, senha_provisoria: provisoria });
+    } else if (acao === 'usuarios') {
+        const lista = await m.all('SELECT usuario, nome, perfil, ativo FROM usuarios WHERE empresa_id = ? ORDER BY perfil, nome', [e.id]);
+        return res.json({ usuarios: lista });
     } else if (acao === 'desbloquear') {
         await m.run('UPDATE empresas SET bloqueada = 0 WHERE id = ?', [e.id]);
     } else {

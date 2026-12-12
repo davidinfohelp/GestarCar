@@ -143,6 +143,7 @@
                     <button class="btn-linha" onclick="acao(${x.id}, 'estender_teste', { dias: 7 }, 'Dar mais 7 dias de teste?')">+7 dias de teste</button>
                     ${x.bloqueada ? `<button class="btn-linha" onclick="acao(${x.id}, 'desbloquear', {}, 'Reativar o acesso?')">Reativar</button>`
                                   : `<button class="btn-linha" onclick="acao(${x.id}, 'bloquear', {}, 'Suspender o acesso deste lava-jato?')">Suspender</button>`}
+                    <button class="btn-linha" onclick="redefinirSenha(${x.id})">Nova senha</button>
                     <button class="btn-linha" style="color:var(--erro)" onclick="excluir(${x.id})">Excluir</button>
                 </div></td></tr>`).join('') || `<tr><td colspan="5" class="texto-suave" style="padding:24px;text-align:center">Nenhum lava-jato encontrado.</td></tr>`;
         }
@@ -152,6 +153,21 @@
             if (pergunta && !confirm(pergunta)) return;
             try { await req('/empresas/' + id, { method: 'PUT', body: { acao, ...extra } }); toast('Feito.'); carregar(); }
             catch (err) { toast(err.message, true); }
+        }
+
+        async function redefinirSenha(id) {
+            const emp = dados.empresas.find(x => x.id === id);
+            let lista = [];
+            try { lista = (await req('/empresas/' + id, { method: 'PUT', body: { acao: 'usuarios' } })).usuarios; }
+            catch (err) { return toast(err.message, true); }
+            const opcoes = lista.map(u => `${u.usuario} (${u.nome}${u.perfil === 'admin' ? ', admin' : ''}${u.ativo ? '' : ', inativo'})`).join('\n');
+            const padrao = (lista.find(u => u.perfil === 'admin') || lista[0] || {}).usuario || '';
+            const usuario = prompt(`Gerar senha provisória em "${emp.nome}".\n\nUsuários:\n${opcoes}\n\nDigite o usuário:`, padrao);
+            if (usuario === null) return;
+            try {
+                const r = await req('/empresas/' + id, { method: 'PUT', body: { acao: 'redefinir_senha', usuario: usuario.trim() } });
+                prompt(`Senha provisória de ${r.nome} (usuário ${r.usuario}).\nPasse para a pessoa e peça para trocar em "Trocar minha senha" depois de entrar:`, r.senha_provisoria);
+            } catch (err) { toast(err.message, true); }
         }
 
         async function excluir(id) {

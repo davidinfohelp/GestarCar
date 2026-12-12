@@ -1199,3 +1199,10 @@ button, input { font: inherit; color: inherit; }
     .ag-pedidos { margin: 12px 12px 0; }
 }
 .fotos-grade > p { grid-column: 1 / -1; }
+
+/* Esqueci minha senha */
+.login-esqueci { text-align: center; margin: 12px 0 0; }
+.login-esqueci button { background: none; border: 0; color: var(--mercosul); font: inherit; font-size: .88rem; cursor: pointer; text-decoration: underline; padding: 4px; }
+#boxEsqueci { margin: 12px 0 0; }
+#boxEsqueci p { margin: 0 0 8px; }
+#boxEsqueci .btn-whats { display: block; text-align: center; text-decoration: none; margin-top: 10px; background: #1f8f4e; }

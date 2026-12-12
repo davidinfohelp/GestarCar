@@ -14,6 +14,7 @@ Sistema de gestão para lava-jatos: ordens de serviço, recibo em PDF enviado pe
   - criar e editar usuários
   - alterar nome, telefone e logo
 - Cada pessoa troca a própria senha em **menu do usuário → Trocar minha senha**. O administrador também pode definir uma senha nova para um funcionário.
+- **Esqueci minha senha** (tela de login): o funcionário pede ao administrador; o administrador fala com o suporte pelo WhatsApp (`CONTATO_WHATSAPP`), que gera uma senha provisória no painel master.
 
 ## Assinatura e cobrança
 
@@ -26,7 +27,7 @@ Valores e prazos podem ser mudados por variáveis: `PRECO_MENSAL`, `PRECO_ANUAL`
 
 ## Painel master (`/master.html`)
 
-Lista todos os lava-jatos com situação, uso e cadastro. Ações: **+1 mês**, **+12 meses** (registra pagamento manual), **+7 dias de teste**, **Suspender/Reativar** e **Excluir** (definitivo, pede o nome do lava-jato). A senha é a variável `MASTER_SENHA`.
+Lista todos os lava-jatos com situação, uso e cadastro. Ações: **+1 mês**, **+12 meses** (registra pagamento manual), **+7 dias de teste**, **Suspender/Reativar**, **Nova senha** (gera uma senha provisória para quem esqueceu a dele) e **Excluir** (definitivo, pede o nome do lava-jato). A senha é a variável `MASTER_SENHA`.
 
 ## LGPD
 
