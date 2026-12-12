@@ -197,7 +197,7 @@ Como usar:
 3. Toque em "Recebi um código de acesso do suporte"
 4. Digite o usuário, o código e a senha nova
 
-Atenção: este código só pode ser usado UMA VEZ e vale por ${r.horas} horas.
+Atenção: este código só pode ser usado UMA VEZ e vale por ${r.horas % 24 === 0 ? (r.horas / 24) + ' dias' : r.horas + ' horas'}.
 
 Assim que entrar, cadastre o seu e-mail (o sistema vai pedir). Da próxima vez que esquecer a senha, é só tocar em "Esqueci minha senha" na tela de login e você recebe um link no seu e-mail para criar outra, sem precisar falar com o suporte.`;
                 const fone = (emp.telefone || '').replace(/\D/g, '');

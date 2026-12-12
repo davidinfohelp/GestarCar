@@ -75,7 +75,7 @@ function validaUsuario(u) {
 
 // Código de acesso (gerado pelo suporte no painel master): uso único, vale CODIGO_HORAS horas.
 // 12 letras/números sem os parecidos (O/0, I/1, L), ex.: K7QM-2XTR-9HPA
-const CODIGO_HORAS = 48;
+const CODIGO_HORAS = 7 * 24; // 7 dias
 const LETRAS_CODIGO = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 function novoCodigoRecuperacao() {
     const c = Array.from(crypto.randomBytes(12), b => LETRAS_CODIGO[b % LETRAS_CODIGO.length]).join('');
