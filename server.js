@@ -1336,8 +1336,23 @@ app.put('/api-master/empresas/:id', autenticarMaster, wrap(async (req, res) => {
         const codigo = await gravarCodigoRecuperacao(alvo.id);
         return res.json({ usuario: alvo.usuario, nome: alvo.nome, codigo, horas: CODIGO_HORAS, tem_email: !!alvo.email });
     } else if (acao === 'usuarios') {
-        const lista = await m.all('SELECT usuario, nome, perfil, ativo FROM usuarios WHERE empresa_id = ? ORDER BY perfil, nome', [e.id]);
-        return res.json({ usuarios: lista });
+        const lista = await m.all(
+            `SELECT u.id, u.usuario, u.nome, u.perfil, u.ativo, u.email, MAX(s.expira_em) AS sessao_expira
+             FROM usuarios u LEFT JOIN sessoes s ON s.usuario_id = u.id
+             WHERE u.empresa_id = ? GROUP BY u.id ORDER BY u.perfil, u.nome`, [e.id]);
+        // OS feitas por cada um (a OS guarda o nome de quem atendeu) e último login
+        let porOperador = {};
+        try {
+            const db = await bancos.bancoDaEmpresa(e.id);
+            const linhas = await db.all('SELECT operador, COUNT(*) AS n, MAX(data_criacao) AS ultima FROM os GROUP BY operador');
+            porOperador = Object.fromEntries(linhas.map(l => [l.operador, l]));
+        } catch { /* banco indisponível */ }
+        return res.json({ usuarios: lista.map(u => ({
+            usuario: u.usuario, nome: u.nome, perfil: u.perfil, ativo: u.ativo, tem_email: !!u.email,
+            os: porOperador[u.nome]?.n || 0,
+            ultima_os: porOperador[u.nome]?.ultima || null,
+            ultimo_login: u.sessao_expira ? new Date(u.sessao_expira - SESSAO_DIAS * 86400000).toISOString() : null
+        })) });
     } else if (acao === 'desbloquear') {
         await m.run('UPDATE empresas SET bloqueada = 0 WHERE id = ?', [e.id]);
     } else {

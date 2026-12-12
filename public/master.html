@@ -177,8 +177,9 @@
             let lista = [];
             try { lista = (await req('/empresas/' + id, { method: 'PUT', body: { acao: 'usuarios' } })).usuarios; }
             catch (err) { return toast(err.message, true); }
-            const opcoes = lista.map(u => `${u.usuario} (${u.nome}${u.perfil === 'admin' ? ', admin' : ''}${u.ativo ? '' : ', inativo'})`).join('\n');
-            const padrao = (lista.find(u => u.perfil === 'admin') || lista[0] || {}).usuario || '';
+            const opcoes = lista.map(u => `• ${u.usuario} (${u.nome}${u.perfil === 'admin' ? ', admin' : ''}${u.ativo ? '' : ', INATIVO'})\n   ${u.os} OS feitas · última OS: ${dia(u.ultima_os)} · último login: ${dia(u.ultimo_login)}`).join('\n');
+            // sugere quem mais usa o sistema (mais OS; empate: login mais recente)
+            const padrao = ([...lista].sort((a, b) => (b.os - a.os) || String(b.ultimo_login || '').localeCompare(String(a.ultimo_login || '')))[0] || {}).usuario || '';
             const usuario = prompt(`Gerar código de acesso (uso único) em "${emp.nome}".\n\nUsuários:\n${opcoes}\n\nDigite o usuário:`, padrao);
             if (usuario === null) return;
             try {
