@@ -1213,3 +1213,10 @@ button, input { font: inherit; color: inherit; }
 .esqueci-ok { margin: 12px 0 0; font-weight: 600; }
 .esqueci-rodape { margin: 12px 0 0 !important; font-size: .8rem; }
 .esqueci-rodape a { color: var(--mercosul); }
+/* Código de recuperação */
+.codigo-rec { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.7rem; font-weight: 700; letter-spacing: .08em; text-align: center; background: var(--espuma); border: 2px dashed var(--linha); border-radius: var(--raio-md); padding: 16px 8px; margin: 14px 0 6px; user-select: all; }
+.codigo-rec-usuario { text-align: center; font-size: .9rem; color: var(--texto-suave); margin: 0 0 12px; }
+.codigo-rec-copiar { width: 100%; justify-content: center; }
+.faixa-botoes { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+#boxCodigo { margin: 12px 0 0; }
+#boxCodigo p { margin: 0 0 8px; }

@@ -73,6 +73,19 @@ function validaUsuario(u) {
     return /^[a-z0-9._-]{3,30}$/.test(u);
 }
 
+// Código de recuperação: 12 letras/números sem os parecidos (O/0, I/1, L), ex.: K7QM-2XTR-9HPA
+const LETRAS_CODIGO = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function novoCodigoRecuperacao() {
+    const c = Array.from(crypto.randomBytes(12), b => LETRAS_CODIGO[b % LETRAS_CODIGO.length]).join('');
+    return `${c.slice(0, 4)}-${c.slice(4, 8)}-${c.slice(8)}`;
+}
+const normCodigo = (c) => String(c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+async function gravarCodigoRecuperacao(usuarioId) {
+    const codigo = novoCodigoRecuperacao();
+    await bancos.master().run('UPDATE usuarios SET codigo_rec_hash = ? WHERE id = ?', [hashSenha(normCodigo(codigo)), usuarioId]);
+    return codigo;
+}
+
 function validaEmail(e) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && e.length <= 120;
 }
@@ -198,6 +211,7 @@ function dadosPublicosUsuario(u) {
         nome: u.nome,
         perfil: u.perfil,
         email: u.email || null,
+        tem_codigo: !!u.codigo_rec_hash,
         permissoes: permissoesDe(u),
         ativo: !!u.ativo
     };
@@ -283,8 +297,9 @@ app.post('/api/cadastro', wrap(async (req, res) => {
              VALUES (?, ?, ?, ?, 'admin', ?, 1, ?, ?)`,
             [emp.lastId, usuario, nome, hashSenha(senha), JSON.stringify(TODAS), agoraISO(), emailAdm]);
         const token = await criarSessao(u.lastId);
+        const codigo = await gravarCodigoRecuperacao(u.lastId);
         const novo = await m.get('SELECT * FROM usuarios WHERE id = ?', [u.lastId]);
-        res.status(201).json({ token, usuario: dadosPublicosUsuario(novo) });
+        res.status(201).json({ token, usuario: dadosPublicosUsuario(novo), codigo_recuperacao: codigo });
     } catch (e) {
         // desfaz o que deu para criar
         await m.run('DELETE FROM usuarios WHERE empresa_id = ?', [emp.lastId]).catch(() => {});
@@ -455,6 +470,29 @@ app.post('/api-publica/esqueci-senha', wrap(async (req, res) => {
     res.json(resposta);
 }));
 
+// Sem e-mail: cria a senha nova com o código de recuperação (usuário + código)
+app.post('/api-publica/recuperar-com-codigo', wrap(async (req, res) => {
+    const chave = 'codigo:' + req.ip;
+    checaTentativas(chave);
+    const m = bancos.master();
+    const usuario = so(req.body.usuario).toLowerCase();
+    const codigo = normCodigo(req.body.codigo);
+    const u = usuario ? await m.get('SELECT * FROM usuarios WHERE usuario = ?', [usuario]) : null;
+    if (!u || !u.codigo_rec_hash || codigo.length !== 12 || !confereSenha(codigo, u.codigo_rec_hash)) {
+        registraFalha(chave);
+        throw new ErroHttp(400, 'Usuário ou código de recuperação incorretos.');
+    }
+    if (!u.ativo) throw new ErroHttp(403, 'Este usuário foi desativado. Fale com o administrador do lava-jato.');
+    if (!validaSenha(req.body.nova_senha)) throw new ErroHttp(400, 'A senha nova precisa ter pelo menos 6 caracteres.');
+    tentativas.delete(chave);
+    await m.run('UPDATE usuarios SET senha_hash = ? WHERE id = ?', [hashSenha(req.body.nova_senha), u.id]);
+    await m.run('DELETE FROM sessoes WHERE usuario_id = ?', [u.id]);   // tira quem estava conectado
+    await m.run('DELETE FROM redefinicoes WHERE usuario_id = ?', [u.id]);
+    const novoCodigo = await gravarCodigoRecuperacao(u.id);              // o código usado deixa de valer
+    const token = await criarSessao(u.id);
+    res.json({ token, usuario: dadosPublicosUsuario(u), codigo_recuperacao: novoCodigo });
+}));
+
 // Confere se o link ainda vale (para a tela mostrar o usuário)
 app.post('/api-publica/redefinir-senha/conferir', wrap(async (req, res) => {
     const r = await bancos.master().get(
@@ -575,6 +613,11 @@ api.post('/me/senha', wrap(async (req, res) => {
     // encerra as outras sessões deste usuário
     await m.run('DELETE FROM sessoes WHERE usuario_id = ? AND token_hash <> ?', [req.usuario.id, req.tokenHash]);
     res.json({ ok: true });
+}));
+
+// Gerar um código de recuperação novo (o anterior deixa de valer)
+api.post('/me/codigo-recuperacao', wrap(async (req, res) => {
+    res.json({ codigo_recuperacao: await gravarCodigoRecuperacao(req.usuario.id) });
 }));
 
 // Cadastrar ou trocar o próprio e-mail (usado para recuperar a senha)

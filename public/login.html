@@ -46,7 +46,8 @@
             </div>
             <button type="submit" class="btn-primary" id="btnEnviarLink">Enviar link por e-mail</button>
             <p class="esqueci-ok" id="esqueciOk" hidden></p>
-            <p class="esqueci-rodape">Não tem e-mail cadastrado? Funcionário: peça ao administrador do lava-jato. Administrador: <a id="linkSuporte" href="#" target="_blank" rel="noopener">fale com o suporte no WhatsApp</a>.</p>
+            <p class="esqueci-rodape"><button type="button" class="link-esqueci" id="btnTenhoCodigo">Tenho um código de recuperação</button></p>
+            <p class="esqueci-rodape">Não tem e-mail nem código? Funcionário: peça ao administrador do lava-jato. Administrador: <a id="linkSuporte" href="#" target="_blank" rel="noopener">fale com o suporte no WhatsApp</a>.</p>
         </form>
 
         <form id="cadastroForm" role="tabpanel" aria-labelledby="abaCriar" hidden>
@@ -90,6 +91,28 @@
             <p class="login-nota-teste">15 dias grátis, com tudo liberado. Não pede cartão.</p>
             <button type="submit" class="btn-primary" id="btnCriar">Criar conta e entrar</button>
         </form>
+        <form class="login-nota" id="boxCodigo" hidden>
+            <p><strong>Entrar com o código de recuperação</strong></p>
+            <div class="campo">
+                <label for="rUsuario">Usuário</label>
+                <input type="text" id="rUsuario" required autocapitalize="none" spellcheck="false" autocomplete="username">
+            </div>
+            <div class="campo">
+                <label for="rCodigo">Código de recuperação</label>
+                <input type="text" id="rCodigo" required autocapitalize="characters" spellcheck="false" autocomplete="off" placeholder="XXXX-XXXX-XXXX">
+            </div>
+            <div class="campo">
+                <label for="rSenha">Senha nova</label>
+                <input type="password" id="rSenha" required minlength="6" autocomplete="new-password">
+            </div>
+            <div class="campo">
+                <label for="rSenha2">Repita a senha nova</label>
+                <input type="password" id="rSenha2" required minlength="6" autocomplete="new-password">
+            </div>
+            <button type="submit" class="btn-primary" id="btnUsarCodigo">Criar senha e entrar</button>
+            <p class="esqueci-rodape"><button type="button" class="link-esqueci" id="btnVoltarEmail">Voltar</button></p>
+        </form>
+
         <p class="login-legal"><a href="termos.html">Termos de uso</a> · <a href="privacidade.html">Privacidade</a></p>
     </main>
 
@@ -161,6 +184,36 @@
             e.currentTarget.href = `https://wa.me/${foneSuporte}?text=${encodeURIComponent(msg)}`;
         });
 
+        // Recuperar com o código
+        const boxCodigo = document.getElementById('boxCodigo');
+        document.getElementById('btnTenhoCodigo').onclick = () => {
+            document.getElementById('boxEsqueci').hidden = true;
+            boxCodigo.hidden = false;
+            const u = document.getElementById('rUsuario');
+            if (!u.value) u.value = (document.getElementById('usuario').value || document.getElementById('esqueciLogin').value).trim();
+            (u.value ? document.getElementById('rCodigo') : u).focus();
+        };
+        document.getElementById('btnVoltarEmail').onclick = () => {
+            boxCodigo.hidden = true;
+            document.getElementById('boxEsqueci').hidden = false;
+        };
+        const rCodigo = document.getElementById('rCodigo');
+        rCodigo.addEventListener('input', () => {
+            const c = rCodigo.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+            rCodigo.value = c.match(/.{1,4}/g)?.join('-') || '';
+        });
+        boxCodigo.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (document.getElementById('rSenha').value !== document.getElementById('rSenha2').value) {
+                return mostrarErro('As duas senhas não são iguais.');
+            }
+            enviar('/api-publica/recuperar-com-codigo', {
+                usuario: document.getElementById('rUsuario').value.trim().toLowerCase(),
+                codigo: rCodigo.value,
+                nova_senha: document.getElementById('rSenha').value
+            }, document.getElementById('btnUsarCodigo'), 'Conferindo…');
+        });
+
         const cUsuario = document.getElementById('cUsuario');
         cUsuario.addEventListener('input', () => {
             cUsuario.value = cUsuario.value.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '');
@@ -188,6 +241,7 @@
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(data.error || 'Não foi possível concluir. Tente de novo.');
                 localStorage.setItem(TOKEN_KEY, data.token);
+                if (data.codigo_recuperacao) sessionStorage.setItem('gestarcar_codigo_novo', data.codigo_recuperacao);
                 window.location.replace('painel.html');
             } catch (err) {
                 mostrarErro(err.message === 'Failed to fetch'
