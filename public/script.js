@@ -831,16 +831,28 @@ $('usuarioForm').addEventListener('submit', async (e) => {
    Minha senha
    ========================================================= */
 
+let naoLembroSenha = false;
+function modoNaoLembro(ativo) {
+    naoLembroSenha = ativo;
+    $('campoSenhaAtual').hidden = ativo;
+    $('senhaAtual').required = !ativo;
+    $('avisoNaoLembro').hidden = !ativo;
+    (ativo ? $('senhaNova') : $('senhaAtual')).focus();
+}
+$('btnNaoLembro').onclick = () => modoNaoLembro(true);
+$('btnLembro').onclick = () => modoNaoLembro(false);
+
 function abrirModalSenha() {
     $('senhaForm').reset();
     abrirModal('modalSenha');
+    modoNaoLembro(false);
 }
 
 $('senhaForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     if ($('senhaNova').value !== $('senhaNova2').value) return toast('As duas novas senhas não são iguais.', 'erro');
     try {
-        await api('/me/senha', { method: 'POST', body: { senha_atual: $('senhaAtual').value, nova_senha: $('senhaNova').value } });
+        await api('/me/senha', { method: 'POST', body: { senha_atual: $('senhaAtual').value, nova_senha: $('senhaNova').value, nao_lembro: naoLembroSenha } });
         toast('Senha trocada.');
         fecharModal('modalSenha');
     } catch (err) { toast(err.message, 'erro'); }

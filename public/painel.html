@@ -334,10 +334,12 @@
             <h3 id="tituloSenha">Trocar minha senha</h3>
             <p class="sub">Depois de trocar, os outros aparelhos conectados com o seu usuário saem do sistema.</p>
             <form id="senhaForm">
-                <div class="campo">
+                <div class="campo" id="campoSenhaAtual">
                     <label for="senhaAtual">Senha atual</label>
                     <input type="password" id="senhaAtual" required autocomplete="current-password">
+                    <button type="button" class="link-esqueci" id="btnNaoLembro">Não lembro a senha atual</button>
                 </div>
+                <p class="login-nota" id="avisoNaoLembro" hidden>Sem problema: como você já está conectado, é só criar a senha nova abaixo. <button type="button" class="link-esqueci" id="btnLembro">Lembrei a senha</button></p>
                 <div class="campo">
                     <label for="senhaNova">Nova senha</label>
                     <input type="password" id="senhaNova" required minlength="6" autocomplete="new-password">

@@ -1206,3 +1206,4 @@ button, input { font: inherit; color: inherit; }
 #boxEsqueci { margin: 12px 0 0; }
 #boxEsqueci p { margin: 0 0 8px; }
 #boxEsqueci .btn-whats { display: block; text-align: center; text-decoration: none; margin-top: 10px; background: #1f8f4e; }
+.link-esqueci { background: none; border: 0; padding: 4px 0; margin-top: 4px; color: var(--mercosul); font: inherit; font-size: .84rem; cursor: pointer; text-decoration: underline; }

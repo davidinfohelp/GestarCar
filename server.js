@@ -494,8 +494,9 @@ api.post('/logout', wrap(async (req, res) => {
 
 // Trocar a própria senha
 api.post('/me/senha', wrap(async (req, res) => {
-    const { senha_atual, nova_senha } = req.body;
-    if (!confereSenha(String(senha_atual || ''), req.usuario.senha_hash)) throw new ErroHttp(400, 'A senha atual está incorreta.');
+    const { senha_atual, nova_senha, nao_lembro } = req.body;
+    // "Não lembro a senha atual": quem já está conectado pode criar uma nova sem digitar a antiga
+    if (!nao_lembro && !confereSenha(String(senha_atual || ''), req.usuario.senha_hash)) throw new ErroHttp(400, 'A senha atual está incorreta.');
     if (!validaSenha(nova_senha)) throw new ErroHttp(400, 'A nova senha precisa ter pelo menos 6 caracteres.');
     const m = bancos.master();
     await m.run('UPDATE usuarios SET senha_hash = ? WHERE id = ?', [hashSenha(nova_senha), req.usuario.id]);
