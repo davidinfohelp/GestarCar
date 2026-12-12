@@ -14,7 +14,9 @@ Sistema de gestão para lava-jatos: ordens de serviço, recibo em PDF enviado pe
   - criar e editar usuários
   - alterar nome, telefone e logo
 - Cada pessoa troca a própria senha em **menu do usuário → Trocar minha senha**. O administrador também pode definir uma senha nova para um funcionário.
-- **Esqueci minha senha** (tela de login): o funcionário pede ao administrador; o administrador fala com o suporte pelo WhatsApp (`CONTATO_WHATSAPP`), que gera uma senha provisória no painel master.
+- **Esqueci minha senha** (tela de login): a pessoa digita o usuário ou e-mail e recebe um link (vale 30 minutos, só uma vez) para criar a senha nova. Quem não tem e-mail cadastrado pede ao administrador; o administrador sem e-mail fala com o suporte pelo WhatsApp (`CONTATO_WHATSAPP`), que gera uma senha provisória no painel master.
+- O e-mail é obrigatório no cadastro do lava-jato e cada pessoa cadastra ou troca o dela em **menu do usuário → Meu e-mail**.
+- Para enviar os e-mails, configure no `.env`: `SMTP_HOST`, `SMTP_PORT` (465), `SMTP_USER`, `SMTP_PASS` e, se quiser, `SMTP_FROM`. Com Gmail: `smtp.gmail.com` e uma **senha de app** (myaccount.google.com/apppasswords).
 
 ## Assinatura e cobrança
 

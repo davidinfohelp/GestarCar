@@ -1207,3 +1207,9 @@ button, input { font: inherit; color: inherit; }
 #boxEsqueci p { margin: 0 0 8px; }
 #boxEsqueci .btn-whats { display: block; text-align: center; text-decoration: none; margin-top: 10px; background: #1f8f4e; }
 .link-esqueci { background: none; border: 0; padding: 4px 0; margin-top: 4px; color: var(--mercosul); font: inherit; font-size: .84rem; cursor: pointer; text-decoration: underline; }
+.faixa-email { background: #e8f0fd; color: #0f3d8c; }
+.faixa-email button { background: #0f3d8c; color: #fff; }
+#boxEsqueci .btn-primary { margin-top: 4px; }
+.esqueci-ok { margin: 12px 0 0; font-weight: 600; }
+.esqueci-rodape { margin: 12px 0 0 !important; font-size: .8rem; }
+.esqueci-rodape a { color: var(--mercosul); }

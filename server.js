@@ -5,6 +5,7 @@ const fs = require('fs');
 const bancos = require('./lib/db');
 const { gerarReciboPDF } = require('./lib/pdf');
 const assinatura = require('./lib/assinatura');
+const email = require('./lib/email');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -70,6 +71,10 @@ function confereSenha(senha, guardado) {
 
 function validaUsuario(u) {
     return /^[a-z0-9._-]{3,30}$/.test(u);
+}
+
+function validaEmail(e) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && e.length <= 120;
 }
 
 function validaSenha(s) {
@@ -192,6 +197,7 @@ function dadosPublicosUsuario(u) {
         usuario: u.usuario,
         nome: u.nome,
         perfil: u.perfil,
+        email: u.email || null,
         permissoes: permissoesDe(u),
         ativo: !!u.ativo
     };
@@ -248,10 +254,12 @@ app.post('/api/cadastro', wrap(async (req, res) => {
     const usuario = so(req.body.usuario).toLowerCase();
     const senha = req.body.senha;
     const telefone = so(req.body.telefone);
+    const emailAdm = so(req.body.email).toLowerCase();
 
     if (empresaNome.length < 2) throw new ErroHttp(400, 'Informe o nome do lava-jato.');
     if (nome.length < 2) throw new ErroHttp(400, 'Informe o seu nome.');
     if (!validaUsuario(usuario)) throw new ErroHttp(400, 'O usuário deve ter de 3 a 30 caracteres: letras minúsculas, números, ponto, hífen ou sublinhado.');
+    if (!validaEmail(emailAdm)) throw new ErroHttp(400, 'Informe um e-mail válido. Ele serve para recuperar a senha se você esquecer.');
     if (!validaSenha(senha)) throw new ErroHttp(400, 'A senha precisa ter pelo menos 6 caracteres.');
     if (req.body.aceite_termos !== true) throw new ErroHttp(400, 'Para criar a conta, leia e aceite os Termos de uso e a Política de privacidade.');
 
@@ -271,9 +279,9 @@ app.post('/api/cadastro', wrap(async (req, res) => {
         const db = await bancos.bancoDaEmpresa(emp.lastId);
         await db.run('INSERT INTO config (id, nome_lavajato, telefone) VALUES (1, ?, ?)', [empresaNome, telefone || null]);
         const u = await m.run(
-            `INSERT INTO usuarios (empresa_id, usuario, nome, senha_hash, perfil, permissoes, ativo, criado_em)
-             VALUES (?, ?, ?, ?, 'admin', ?, 1, ?)`,
-            [emp.lastId, usuario, nome, hashSenha(senha), JSON.stringify(TODAS), agoraISO()]);
+            `INSERT INTO usuarios (empresa_id, usuario, nome, senha_hash, perfil, permissoes, ativo, criado_em, email)
+             VALUES (?, ?, ?, ?, 'admin', ?, 1, ?, ?)`,
+            [emp.lastId, usuario, nome, hashSenha(senha), JSON.stringify(TODAS), agoraISO(), emailAdm]);
         const token = await criarSessao(u.lastId);
         const novo = await m.get('SELECT * FROM usuarios WHERE id = ?', [u.lastId]);
         res.status(201).json({ token, usuario: dadosPublicosUsuario(novo) });
@@ -406,7 +414,71 @@ function checaPedidos(ip) {
 }
 
 // WhatsApp do suporte (usado no "Esqueci minha senha" da tela de login)
-app.get('/api-publica/suporte', (req, res) => res.json({ whatsapp: assinatura.CONFIG.contatoWhatsApp }));
+app.get('/api-publica/suporte', (req, res) => res.json({ whatsapp: assinatura.CONFIG.contatoWhatsApp, email_ativo: email.ativo() }));
+
+/* ---------- Esqueci minha senha (link por e-mail) ---------- */
+
+const LINK_MINUTOS = 30;
+const pedidosSenha = new Map(); // ip -> horários dos pedidos (limite: 5 por hora)
+
+// Pede o link. A resposta é sempre a mesma, para não revelar quais usuários ou e-mails existem.
+app.post('/api-publica/esqueci-senha', wrap(async (req, res) => {
+    if (!email.ativo()) throw new ErroHttp(503, 'A recuperação por e-mail ainda não está ligada. Fale com o suporte pelo WhatsApp.');
+    const agora = Date.now();
+    const lista = (pedidosSenha.get(req.ip) || []).filter(t => t > agora - 3600000);
+    if (lista.length >= 5) throw new ErroHttp(429, 'Muitos pedidos seguidos. Espere um pouco e tente de novo.');
+    lista.push(agora); pedidosSenha.set(req.ip, lista);
+
+    const login = so(req.body.login).toLowerCase();
+    const resposta = { ok: true, mensagem: 'Se o usuário tiver um e-mail cadastrado, enviamos um link para criar a senha nova. Veja a caixa de entrada e o spam.' };
+    if (login.length < 3) return res.json(resposta);
+
+    const m = bancos.master();
+    const achados = login.includes('@')
+        ? await m.all('SELECT * FROM usuarios WHERE lower(email) = ? AND ativo = 1', [login])
+        : await m.all('SELECT * FROM usuarios WHERE usuario = ? AND ativo = 1', [login]);
+
+    for (const u of achados.slice(0, 5)) {
+        if (!u.email) continue;
+        const token = crypto.randomBytes(32).toString('hex');
+        await m.run('DELETE FROM redefinicoes WHERE usuario_id = ? OR expira_em < ?', [u.id, agora]);
+        await m.run('INSERT INTO redefinicoes (token_hash, usuario_id, expira_em) VALUES (?, ?, ?)',
+            [sha256(token), u.id, agora + LINK_MINUTOS * 60000]);
+        try {
+            await email.enviarRedefinicao({ para: u.email, nome: u.nome, usuario: u.usuario, minutos: LINK_MINUTOS,
+                link: `${urlBase(req)}/redefinir.html#${token}` });
+        } catch (e) {
+            console.error('Falha ao enviar e-mail de senha:', e.message);
+            throw new ErroHttp(502, 'Não foi possível enviar o e-mail agora. Tente de novo em instantes ou fale com o suporte.');
+        }
+    }
+    res.json(resposta);
+}));
+
+// Confere se o link ainda vale (para a tela mostrar o usuário)
+app.post('/api-publica/redefinir-senha/conferir', wrap(async (req, res) => {
+    const r = await bancos.master().get(
+        `SELECT u.usuario, u.nome FROM redefinicoes r JOIN usuarios u ON u.id = r.usuario_id
+         WHERE r.token_hash = ? AND r.expira_em > ? AND u.ativo = 1`, [sha256(so(req.body.token)), Date.now()]);
+    if (!r) throw new ErroHttp(400, 'Este link venceu ou já foi usado. Peça um novo em "Esqueci minha senha".');
+    res.json(r);
+}));
+
+// Cria a senha nova e já entra no sistema
+app.post('/api-publica/redefinir-senha', wrap(async (req, res) => {
+    const m = bancos.master();
+    const th = sha256(so(req.body.token));
+    const r = await m.get('SELECT * FROM redefinicoes WHERE token_hash = ? AND expira_em > ?', [th, Date.now()]);
+    if (!r) throw new ErroHttp(400, 'Este link venceu ou já foi usado. Peça um novo em "Esqueci minha senha".');
+    if (!validaSenha(req.body.nova_senha)) throw new ErroHttp(400, 'A senha nova precisa ter pelo menos 6 caracteres.');
+    const u = await m.get('SELECT * FROM usuarios WHERE id = ? AND ativo = 1', [r.usuario_id]);
+    if (!u) throw new ErroHttp(400, 'Este usuário está desativado. Fale com o administrador do lava-jato.');
+    await m.run('DELETE FROM redefinicoes WHERE usuario_id = ?', [u.id]);          // link só vale uma vez
+    await m.run('UPDATE usuarios SET senha_hash = ? WHERE id = ?', [hashSenha(req.body.nova_senha), u.id]);
+    await m.run('DELETE FROM sessoes WHERE usuario_id = ?', [u.id]);               // tira quem estava conectado
+    const token = await criarSessao(u.id);
+    res.json({ token, usuario: dadosPublicosUsuario(u) });
+}));
 
 app.get('/agendar/:slug', (req, res) => res.sendFile(path.join(__dirname, 'public', 'agendar.html')));
 
@@ -505,6 +577,15 @@ api.post('/me/senha', wrap(async (req, res) => {
     res.json({ ok: true });
 }));
 
+// Cadastrar ou trocar o próprio e-mail (usado para recuperar a senha)
+api.post('/me/email', wrap(async (req, res) => {
+    const novo = so(req.body.email).toLowerCase();
+    if (novo && !validaEmail(novo)) throw new ErroHttp(400, 'Informe um e-mail válido.');
+    if (!novo && req.usuario.perfil === 'admin') throw new ErroHttp(400, 'O administrador precisa ter um e-mail para recuperar a senha.');
+    await bancos.master().run('UPDATE usuarios SET email = ? WHERE id = ?', [novo || null, req.usuario.id]);
+    res.json({ ok: true, email: novo || null });
+}));
+
 /* ---------- Configurações da empresa ---------- */
 
 api.put('/config', exige('config'), wrap(async (req, res) => {
@@ -541,6 +622,8 @@ api.post('/usuarios', exige('usuarios'), wrap(async (req, res) => {
     if (!validaUsuario(usuario)) throw new ErroHttp(400, 'O usuário deve ter de 3 a 30 caracteres: letras minúsculas, números, ponto, hífen ou sublinhado.');
     if (!validaSenha(senha)) throw new ErroHttp(400, 'A senha precisa ter pelo menos 6 caracteres.');
     if (admin && req.usuario.perfil !== 'admin') throw new ErroHttp(403, 'Só um administrador pode criar outro administrador.');
+    const emailU = so(req.body.email).toLowerCase();
+    if (emailU && !validaEmail(emailU)) throw new ErroHttp(400, 'O e-mail informado não é válido.');
 
     const m = bancos.master();
     if (await m.get('SELECT id FROM usuarios WHERE usuario = ?', [usuario])) {
@@ -548,9 +631,9 @@ api.post('/usuarios', exige('usuarios'), wrap(async (req, res) => {
     }
     const perms = admin ? TODAS : limpaPermissoes(req.body.permissoes);
     const r = await m.run(
-        `INSERT INTO usuarios (empresa_id, usuario, nome, senha_hash, perfil, permissoes, ativo, criado_em)
-         VALUES (?, ?, ?, ?, ?, ?, 1, ?)`,
-        [req.usuario.empresa_id, usuario, nome, hashSenha(senha), admin ? 'admin' : 'usuario', JSON.stringify(perms), agoraISO()]);
+        `INSERT INTO usuarios (empresa_id, usuario, nome, senha_hash, perfil, permissoes, ativo, criado_em, email)
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+        [req.usuario.empresa_id, usuario, nome, hashSenha(senha), admin ? 'admin' : 'usuario', JSON.stringify(perms), agoraISO(), emailU || null]);
     res.status(201).json(dadosPublicosUsuario(await m.get('SELECT * FROM usuarios WHERE id = ?', [r.lastId])));
 }));
 
@@ -586,8 +669,14 @@ api.put('/usuarios/:id', exige('usuarios'), wrap(async (req, res) => {
     const perms = perfil === 'admin' ? TODAS
         : (req.body.permissoes !== undefined ? limpaPermissoes(req.body.permissoes) : permissoesDe(alvo));
 
-    await m.run('UPDATE usuarios SET nome = ?, perfil = ?, permissoes = ?, ativo = ? WHERE id = ?',
-        [nome, perfil, JSON.stringify(perms), ativo, alvo.id]);
+    let emailU = alvo.email;
+    if (req.body.email !== undefined) {
+        emailU = so(req.body.email).toLowerCase() || null;
+        if (emailU && !validaEmail(emailU)) throw new ErroHttp(400, 'O e-mail informado não é válido.');
+    }
+
+    await m.run('UPDATE usuarios SET nome = ?, perfil = ?, permissoes = ?, ativo = ?, email = ? WHERE id = ?',
+        [nome, perfil, JSON.stringify(perms), ativo, emailU, alvo.id]);
 
     if (req.body.nova_senha) {
         if (!validaSenha(req.body.nova_senha)) throw new ErroHttp(400, 'A nova senha precisa ter pelo menos 6 caracteres.');

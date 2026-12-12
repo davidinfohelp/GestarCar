@@ -107,6 +107,7 @@ async function iniciar() {
     aplicarEmpresa();
     aplicarPermissoes();
     aplicarAssinatura();
+    $('faixaEmail').hidden = !!eu.email;
     if (assin && !assin.liberada) return mostrarBloqueio();
 
     if (pode('relatorios')) { $('adminPanel').style.display = 'block'; atualizarCaixaHoje(); }
@@ -773,6 +774,7 @@ function abrirUsuario(id) {
     $('subUsuario').textContent = u ? 'Mude as permissões, desative o acesso ou defina uma nova senha.' : 'A pessoa entra com o usuário e a senha que você definir aqui.';
     $('uNome').value = u ? u.nome : '';
     $('uUsuario').value = u ? u.usuario : '';
+    $('uEmail').value = u ? (u.email || '') : '';
     $('uUsuario').disabled = !!u;
     $('uSenhaLabel').textContent = u ? 'Nova senha (deixe em branco para manter)' : 'Senha (mínimo 6 caracteres)';
     $('uSenha').required = !u;
@@ -812,7 +814,8 @@ $('usuarioForm').addEventListener('submit', async (e) => {
     const body = {
         nome: $('uNome').value,
         perfil: document.querySelector('input[name="uPerfil"]:checked').value,
-        permissoes: Array.from($('uPermissoes').querySelectorAll('input:checked')).map(i => i.value)
+        permissoes: Array.from($('uPermissoes').querySelectorAll('input:checked')).map(i => i.value),
+        email: $('uEmail').value.trim()
     };
     if (!id) { body.usuario = $('uUsuario').value; body.senha = $('uSenha').value; }
     else {
@@ -830,6 +833,26 @@ $('usuarioForm').addEventListener('submit', async (e) => {
 /* =========================================================
    Minha senha
    ========================================================= */
+
+/* ---------- Meu e-mail ---------- */
+
+function abrirModalEmail() {
+    $('meuEmail').value = eu.email || '';
+    $('meuEmail').required = eu.perfil === 'admin';
+    abrirModal('modalEmail');
+    $('meuEmail').focus();
+}
+
+$('emailForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+        const r = await api('/me/email', { method: 'POST', body: { email: $('meuEmail').value.trim() } });
+        eu.email = r.email;
+        $('faixaEmail').hidden = !!eu.email;
+        toast(r.email ? 'E-mail salvo.' : 'E-mail removido.');
+        fecharModal('modalEmail');
+    } catch (err) { toast(err.message, 'erro'); }
+});
 
 let naoLembroSenha = false;
 function modoNaoLembro(ativo) {

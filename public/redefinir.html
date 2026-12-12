@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#18222f">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="no-referrer">
+    <title>Criar senha nova · GestarCar</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="login-body">
+    <main class="login-card">
+        <div class="login-placa" aria-hidden="true">
+            <div class="placa-mini"><span>GESTAR</span></div>
+        </div>
+        <h1>Criar senha nova</h1>
+        <p id="quem">Conferindo o link…</p>
+
+        <div class="login-erro" id="erro" role="alert"></div>
+
+        <form id="form" hidden>
+            <div class="campo">
+                <label for="senha">Senha nova</label>
+                <input type="password" id="senha" required minlength="6" autocomplete="new-password">
+                <small class="campo-ajuda">Pelo menos 6 caracteres.</small>
+            </div>
+            <div class="campo">
+                <label for="senha2">Repita a senha nova</label>
+                <input type="password" id="senha2" required minlength="6" autocomplete="new-password">
+            </div>
+            <button type="submit" class="btn-primary" id="btn">Salvar e entrar</button>
+        </form>
+
+        <p class="login-legal" id="voltar" hidden><a href="login.html">Voltar para o login</a></p>
+    </main>
+
+    <script>
+        // O código vem depois do # para não ir parar em registros de acesso do servidor
+        const token = location.hash.slice(1);
+        history.replaceState(null, '', location.pathname);
+        const $ = (id) => document.getElementById(id);
+
+        function erro(msg) {
+            $('erro').textContent = msg;
+            $('erro').style.display = 'block';
+        }
+
+        async function post(url, corpo) {
+            const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(d.error || 'Não foi possível concluir. Tente de novo.');
+            return d;
+        }
+
+        (async () => {
+            if (!/^[a-f0-9]{64}$/.test(token)) {
+                $('quem').textContent = '';
+                $('voltar').hidden = false;
+                return erro('Link incompleto. Abra o link do e-mail de novo ou peça outro em "Esqueci minha senha".');
+            }
+            try {
+                const u = await post('/api-publica/redefinir-senha/conferir', { token });
+                $('quem').textContent = `Olá, ${u.nome}! Crie a senha nova do usuário "${u.usuario}".`;
+                $('form').hidden = false;
+                $('senha').focus();
+            } catch (e) {
+                $('quem').textContent = '';
+                $('voltar').hidden = false;
+                erro(e.message);
+            }
+        })();
+
+        $('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            $('erro').style.display = 'none';
+            if ($('senha').value !== $('senha2').value) return erro('As duas senhas não são iguais.');
+            $('btn').disabled = true; $('btn').textContent = 'Salvando…';
+            try {
+                const d = await post('/api-publica/redefinir-senha', { token, nova_senha: $('senha').value });
+                localStorage.setItem('gestarcar_token', d.token);
+                location.replace('painel.html');
+            } catch (err) {
+                erro(err.message);
+                $('btn').disabled = false; $('btn').textContent = 'Salvar e entrar';
+            }
+        });
+    </script>
+</body>
+</html>

@@ -40,6 +40,7 @@
                 </button>
                 <div class="menu" id="menuUsuario" hidden>
                     <button onclick="abrirModalSenha()">Trocar minha senha</button>
+                    <button onclick="abrirModalEmail()">Meu e-mail</button>
                     <button onclick="abrirModalConfig()" data-perm="config">Dados do lava-jato</button>
                     <button onclick="abrirAssinatura()" id="menuAssinatura" hidden>Assinatura</button>
                     <button onclick="logout()">Sair</button>
@@ -47,6 +48,14 @@
             </div>
         </div>
     </header>
+
+    <!-- Aviso: cadastrar e-mail para recuperar a senha -->
+    <div id="faixaEmail" class="faixa-assinatura faixa-email" hidden>
+        <div class="faixa-assinatura-inner">
+            <span>Cadastre o seu e-mail. Se esquecer a senha, você recebe um link para criar outra.</span>
+            <button onclick="abrirModalEmail()">Cadastrar e-mail</button>
+        </div>
+    </div>
 
     <!-- Situação da assinatura -->
     <div id="faixaAssinatura" class="faixa-assinatura" hidden>
@@ -327,6 +336,22 @@
         </div>
     </div>
 
+    <!-- Meu e-mail -->
+    <div id="modalEmail" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloEmail">
+        <div class="modal-content">
+            <button class="close" onclick="fecharModal('modalEmail')" aria-label="Fechar">&times;</button>
+            <h3 id="tituloEmail">Meu e-mail</h3>
+            <p class="sub">Se você esquecer a senha, mandamos para este e-mail um link para criar outra.</p>
+            <form id="emailForm">
+                <div class="campo">
+                    <label for="meuEmail">E-mail</label>
+                    <input type="email" id="meuEmail" autocomplete="email" placeholder="voce@exemplo.com">
+                </div>
+                <button type="submit" class="btn-primary">Salvar e-mail</button>
+            </form>
+        </div>
+    </div>
+
     <!-- Minha senha -->
     <div id="modalSenha" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloSenha">
         <div class="modal-content">
@@ -468,6 +493,10 @@
                 <div class="campo">
                     <label for="uUsuario">Usuário para entrar</label>
                     <input type="text" id="uUsuario" required pattern="[a-z0-9._\-]{3,30}" autocapitalize="none" spellcheck="false" placeholder="joao">
+                </div>
+                <div class="campo">
+                    <label for="uEmail">E-mail (opcional)</label>
+                    <input type="email" id="uEmail" autocomplete="off" placeholder="para a pessoa recuperar a senha sozinha">
                 </div>
                 <div class="campo">
                     <label for="uSenha" id="uSenhaLabel">Senha</label>

@@ -36,11 +36,17 @@
             </div>
             <button type="submit" class="btn-primary" id="btnEntrar">Entrar</button>
             <p class="login-esqueci"><button type="button" id="btnEsqueci" aria-expanded="false" aria-controls="boxEsqueci">Esqueci minha senha</button></p>
-            <div class="login-nota" id="boxEsqueci" hidden>
-                <p><strong>Funcionário:</strong> peça ao administrador do lava-jato. Ele define uma senha nova para você em <em>Usuários</em>.</p>
-                <p><strong>Administrador:</strong> fale com o suporte do GestarCar pelo WhatsApp. Conferimos os dados do lava-jato e enviamos uma senha provisória.</p>
-                <a class="btn-primary btn-whats" id="linkSuporte" href="#" target="_blank" rel="noopener">Falar com o suporte no WhatsApp</a>
+        </form>
+
+        <form class="login-nota" id="boxEsqueci" hidden>
+            <p id="esqueciTexto"><strong>Esqueceu a senha?</strong> Digite o seu usuário ou e-mail. Enviamos um link para você criar uma senha nova.</p>
+            <div class="campo" id="esqueciCampo">
+                <label for="esqueciLogin">Usuário ou e-mail</label>
+                <input type="text" id="esqueciLogin" autocapitalize="none" spellcheck="false" autocomplete="username">
             </div>
+            <button type="submit" class="btn-primary" id="btnEnviarLink">Enviar link por e-mail</button>
+            <p class="esqueci-ok" id="esqueciOk" hidden></p>
+            <p class="esqueci-rodape">Não tem e-mail cadastrado? Funcionário: peça ao administrador do lava-jato. Administrador: <a id="linkSuporte" href="#" target="_blank" rel="noopener">fale com o suporte no WhatsApp</a>.</p>
         </form>
 
         <form id="cadastroForm" role="tabpanel" aria-labelledby="abaCriar" hidden>
@@ -56,6 +62,11 @@
             <div class="campo">
                 <label for="cNomeAdm">Seu nome</label>
                 <input type="text" id="cNomeAdm" required autocomplete="name">
+            </div>
+            <div class="campo">
+                <label for="cEmail">Seu e-mail</label>
+                <input type="email" id="cEmail" required autocomplete="email" placeholder="voce@exemplo.com">
+                <small class="campo-ajuda">Serve para recuperar a senha se você esquecer.</small>
             </div>
             <div class="campo">
                 <label for="cUsuario">Crie um usuário</label>
@@ -105,12 +116,45 @@
         if (location.hash === '#criar') trocarAba(true);
 
         let foneSuporte = '5585991498043';
-        fetch('/api-publica/suporte').then(r => r.json()).then(d => { if (d.whatsapp) foneSuporte = d.whatsapp; }).catch(() => {});
+        fetch('/api-publica/suporte').then(r => r.json()).then(d => {
+            if (d.whatsapp) foneSuporte = d.whatsapp;
+            if (d.email_ativo === false) {   // e-mail ainda não configurado no servidor: só o WhatsApp
+                ['esqueciCampo', 'btnEnviarLink'].forEach(id => document.getElementById(id).hidden = true);
+                document.getElementById('esqueciTexto').innerHTML = '<strong>Esqueceu a senha?</strong>';
+            }
+        }).catch(() => {});
         document.getElementById('btnEsqueci').onclick = (e) => {
             const box = document.getElementById('boxEsqueci');
             box.hidden = !box.hidden;
             e.currentTarget.setAttribute('aria-expanded', String(!box.hidden));
+            if (!box.hidden) {
+                const campo = document.getElementById('esqueciLogin');
+                if (!campo.value) campo.value = document.getElementById('usuario').value.trim();
+                campo.focus();
+            }
         };
+        document.getElementById('boxEsqueci').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('btnEnviarLink');
+            const login = document.getElementById('esqueciLogin').value.trim();
+            if (login.length < 3) return mostrarErro('Digite o seu usuário ou e-mail.');
+            erroBox.style.display = 'none';
+            btn.disabled = true; btn.textContent = 'Enviando…';
+            try {
+                const r = await fetch('/api-publica/esqueci-senha', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login })
+                });
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok) throw new Error(d.error || 'Não foi possível enviar. Tente de novo.');
+                const ok = document.getElementById('esqueciOk');
+                ok.textContent = d.mensagem; ok.hidden = false;
+                btn.textContent = 'Enviar de novo';
+            } catch (err) {
+                mostrarErro(err.message === 'Failed to fetch' ? 'Sem conexão com o servidor. Verifique a internet.' : err.message);
+                btn.textContent = 'Enviar link por e-mail';
+            }
+            btn.disabled = false;
+        });
         document.getElementById('linkSuporte').addEventListener('click', (e) => {
             const u = document.getElementById('usuario').value.trim();
             const msg = `Olá! Esqueci a senha do GestarCar.${u ? ' Meu usuário é: ' + u + '.' : ''} Nome do lava-jato: `;
@@ -174,6 +218,7 @@
                 empresa_nome: document.getElementById('cEmpresa').value.trim(),
                 telefone: fone.value.trim(),
                 nome: document.getElementById('cNomeAdm').value.trim(),
+                email: document.getElementById('cEmail').value.trim(),
                 usuario: cUsuario.value.trim(),
                 senha: document.getElementById('cSenha').value,
                 aceite_termos: document.getElementById('cAceite').checked
