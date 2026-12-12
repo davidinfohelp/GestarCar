@@ -73,7 +73,9 @@ function validaUsuario(u) {
     return /^[a-z0-9._-]{3,30}$/.test(u);
 }
 
-// Código de recuperação: 12 letras/números sem os parecidos (O/0, I/1, L), ex.: K7QM-2XTR-9HPA
+// Código de acesso (gerado pelo suporte no painel master): uso único, vale CODIGO_HORAS horas.
+// 12 letras/números sem os parecidos (O/0, I/1, L), ex.: K7QM-2XTR-9HPA
+const CODIGO_HORAS = 48;
 const LETRAS_CODIGO = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 function novoCodigoRecuperacao() {
     const c = Array.from(crypto.randomBytes(12), b => LETRAS_CODIGO[b % LETRAS_CODIGO.length]).join('');
@@ -82,7 +84,8 @@ function novoCodigoRecuperacao() {
 const normCodigo = (c) => String(c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 async function gravarCodigoRecuperacao(usuarioId) {
     const codigo = novoCodigoRecuperacao();
-    await bancos.master().run('UPDATE usuarios SET codigo_rec_hash = ? WHERE id = ?', [hashSenha(normCodigo(codigo)), usuarioId]);
+    await bancos.master().run('UPDATE usuarios SET codigo_rec_hash = ?, codigo_rec_expira = ? WHERE id = ?',
+        [hashSenha(normCodigo(codigo)), Date.now() + CODIGO_HORAS * 3600000, usuarioId]);
     return codigo;
 }
 
@@ -211,7 +214,6 @@ function dadosPublicosUsuario(u) {
         nome: u.nome,
         perfil: u.perfil,
         email: u.email || null,
-        tem_codigo: !!u.codigo_rec_hash,
         permissoes: permissoesDe(u),
         ativo: !!u.ativo
     };
@@ -297,9 +299,8 @@ app.post('/api/cadastro', wrap(async (req, res) => {
              VALUES (?, ?, ?, ?, 'admin', ?, 1, ?, ?)`,
             [emp.lastId, usuario, nome, hashSenha(senha), JSON.stringify(TODAS), agoraISO(), emailAdm]);
         const token = await criarSessao(u.lastId);
-        const codigo = await gravarCodigoRecuperacao(u.lastId);
         const novo = await m.get('SELECT * FROM usuarios WHERE id = ?', [u.lastId]);
-        res.status(201).json({ token, usuario: dadosPublicosUsuario(novo), codigo_recuperacao: codigo });
+        res.status(201).json({ token, usuario: dadosPublicosUsuario(novo) });
     } catch (e) {
         // desfaz o que deu para criar
         await m.run('DELETE FROM usuarios WHERE empresa_id = ?', [emp.lastId]).catch(() => {});
@@ -470,7 +471,7 @@ app.post('/api-publica/esqueci-senha', wrap(async (req, res) => {
     res.json(resposta);
 }));
 
-// Sem e-mail: cria a senha nova com o código de recuperação (usuário + código)
+// Sem e-mail: cria a senha nova com o código de acesso que o suporte gerou (usuário + código, uso único)
 app.post('/api-publica/recuperar-com-codigo', wrap(async (req, res) => {
     const chave = 'codigo:' + req.ip;
     checaTentativas(chave);
@@ -480,7 +481,10 @@ app.post('/api-publica/recuperar-com-codigo', wrap(async (req, res) => {
     const u = usuario ? await m.get('SELECT * FROM usuarios WHERE usuario = ?', [usuario]) : null;
     if (!u || !u.codigo_rec_hash || codigo.length !== 12 || !confereSenha(codigo, u.codigo_rec_hash)) {
         registraFalha(chave);
-        throw new ErroHttp(400, 'Usuário ou código de recuperação incorretos.');
+        throw new ErroHttp(400, 'Usuário ou código incorretos. Confira e tente de novo.');
+    }
+    if (!u.codigo_rec_expira || u.codigo_rec_expira < Date.now()) {
+        throw new ErroHttp(400, 'Este código venceu. Peça um novo ao suporte.');
     }
     if (!u.ativo) throw new ErroHttp(403, 'Este usuário foi desativado. Fale com o administrador do lava-jato.');
     if (!validaSenha(req.body.nova_senha)) throw new ErroHttp(400, 'A senha nova precisa ter pelo menos 6 caracteres.');
@@ -488,9 +492,9 @@ app.post('/api-publica/recuperar-com-codigo', wrap(async (req, res) => {
     await m.run('UPDATE usuarios SET senha_hash = ? WHERE id = ?', [hashSenha(req.body.nova_senha), u.id]);
     await m.run('DELETE FROM sessoes WHERE usuario_id = ?', [u.id]);   // tira quem estava conectado
     await m.run('DELETE FROM redefinicoes WHERE usuario_id = ?', [u.id]);
-    const novoCodigo = await gravarCodigoRecuperacao(u.id);              // o código usado deixa de valer
+    await m.run('UPDATE usuarios SET codigo_rec_hash = NULL, codigo_rec_expira = NULL WHERE id = ?', [u.id]); // uso único
     const token = await criarSessao(u.id);
-    res.json({ token, usuario: dadosPublicosUsuario(u), codigo_recuperacao: novoCodigo });
+    res.json({ token, usuario: dadosPublicosUsuario(u), pedir_email: !u.email });
 }));
 
 // Confere se o link ainda vale (para a tela mostrar o usuário)
@@ -613,11 +617,6 @@ api.post('/me/senha', wrap(async (req, res) => {
     // encerra as outras sessões deste usuário
     await m.run('DELETE FROM sessoes WHERE usuario_id = ? AND token_hash <> ?', [req.usuario.id, req.tokenHash]);
     res.json({ ok: true });
-}));
-
-// Gerar um código de recuperação novo (o anterior deixa de valer)
-api.post('/me/codigo-recuperacao', wrap(async (req, res) => {
-    res.json({ codigo_recuperacao: await gravarCodigoRecuperacao(req.usuario.id) });
 }));
 
 // Cadastrar ou trocar o próprio e-mail (usado para recuperar a senha)
@@ -1327,17 +1326,15 @@ app.put('/api-master/empresas/:id', autenticarMaster, wrap(async (req, res) => {
         fs.rmSync(pastaFotos(e.id), { recursive: true, force: true });
         return res.json({ excluida: true });
     } else if (acao === 'redefinir_senha') {
-        // Senha esquecida: gera uma senha provisória para o usuário (padrão: o admin do lava-jato)
+        // Senha esquecida: gera um código de acesso para o usuário (padrão: o admin do lava-jato)
         const nomeUsuario = so(req.body.usuario).toLowerCase();
         const alvo = nomeUsuario
             ? await m.get('SELECT * FROM usuarios WHERE empresa_id = ? AND usuario = ?', [e.id, nomeUsuario])
             : await m.get(`SELECT * FROM usuarios WHERE empresa_id = ? AND perfil = 'admin' ORDER BY id LIMIT 1`, [e.id]);
         if (!alvo) throw new ErroHttp(404, 'Usuário não encontrado neste lava-jato.');
-        const letras = 'abcdefghjkmnpqrstuvwxyz23456789'; // sem letras e números parecidos (l, 1, o, 0)
-        const provisoria = Array.from(crypto.randomBytes(8), b => letras[b % letras.length]).join('');
-        await m.run('UPDATE usuarios SET senha_hash = ? WHERE id = ?', [hashSenha(provisoria), alvo.id]);
-        await m.run('DELETE FROM sessoes WHERE usuario_id = ?', [alvo.id]); // derruba quem estava logado
-        return res.json({ usuario: alvo.usuario, nome: alvo.nome, senha_provisoria: provisoria });
+        // Código de acesso de uso único: a pessoa cria a senha nova com ele na tela de login
+        const codigo = await gravarCodigoRecuperacao(alvo.id);
+        return res.json({ usuario: alvo.usuario, nome: alvo.nome, codigo, horas: CODIGO_HORAS, tem_email: !!alvo.email });
     } else if (acao === 'usuarios') {
         const lista = await m.all('SELECT usuario, nome, perfil, ativo FROM usuarios WHERE empresa_id = ? ORDER BY perfil, nome', [e.id]);
         return res.json({ usuarios: lista });

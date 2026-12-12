@@ -108,8 +108,11 @@ async function iniciar() {
     aplicarPermissoes();
     aplicarAssinatura();
     atualizarFaixaRecuperacao();
-    const codigoNovo = sessionStorage.getItem('gestarcar_codigo_novo');
-    if (codigoNovo) { sessionStorage.removeItem('gestarcar_codigo_novo'); mostrarCodigo(codigoNovo); }
+    // Entrou com o código de acesso e não tem e-mail: pede o e-mail na hora
+    if (sessionStorage.getItem('gestarcar_pedir_email')) {
+        sessionStorage.removeItem('gestarcar_pedir_email');
+        if (!eu.email) abrirModalEmail(true);
+    }
     if (assin && !assin.liberada) return mostrarBloqueio();
 
     if (pode('relatorios')) { $('adminPanel').style.display = 'block'; atualizarCaixaHoje(); }
@@ -836,36 +839,17 @@ $('usuarioForm').addEventListener('submit', async (e) => {
    Minha senha
    ========================================================= */
 
-/* ---------- Código de recuperação ---------- */
-
 function atualizarFaixaRecuperacao() {
-    $('faixaEmail').hidden = !!(eu.email || eu.tem_codigo);
-}
-
-function mostrarCodigo(codigo) {
-    $('codigoRecTexto').textContent = codigo;
-    $('codigoRecUsuario').textContent = eu.usuario;
-    eu.tem_codigo = true;
-    atualizarFaixaRecuperacao();
-    abrirModal('modalCodigo');
-}
-
-async function gerarCodigoRecuperacao() {
-    if (eu.tem_codigo && !confirm('Gerar um código de recuperação novo? O código anterior deixa de valer.')) return;
-    try {
-        const r = await api('/me/codigo-recuperacao', { method: 'POST' });
-        mostrarCodigo(r.codigo_recuperacao);
-    } catch (err) { toast(err.message, 'erro'); }
-}
-
-async function copiarCodigo() {
-    try { await navigator.clipboard.writeText($('codigoRecTexto').textContent); toast('Código copiado.'); }
-    catch { toast('Não deu para copiar. Anote o código à mão.', 'erro'); }
+    $('faixaEmail').hidden = !!eu.email;
 }
 
 /* ---------- Meu e-mail ---------- */
 
-function abrirModalEmail() {
+function abrirModalEmail(depoisDoCodigo) {
+    $('tituloEmail').textContent = depoisDoCodigo === true ? 'Pronto, senha nova criada!' : 'Meu e-mail';
+    $('subEmail').textContent = depoisDoCodigo === true
+        ? 'O código que você usou não vale mais. Cadastre agora o seu e-mail: se esquecer a senha de novo, é só tocar em "Esqueci minha senha" e você recebe um link no e-mail.'
+        : 'Se você esquecer a senha, mandamos para este e-mail um link para criar outra.';
     $('meuEmail').value = eu.email || '';
     $('meuEmail').required = eu.perfil === 'admin';
     abrirModal('modalEmail');

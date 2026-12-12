@@ -21,6 +21,10 @@
         .m-acoes { display: flex; gap: 6px; flex-wrap: wrap; }
         .m-acoes button { font-size: .8rem; padding: 5px 9px; }
         .m-aviso { background: #fff4e0; color: #7a4d00; border-radius: var(--raio-sm); padding: 10px 14px; margin-bottom: 16px; font-size: .9rem; }
+.m-fundo { position: fixed; inset: 0; background: rgba(24,34,47,.55); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+        .m-fundo[hidden] { display: none; }
+        .m-janela { max-width: 520px; width: 100%; padding: 20px; max-height: 92vh; overflow: auto; }
+        .m-janela textarea { width: 100%; font: inherit; font-size: .88rem; padding: 10px; border: 1px solid var(--linha); border-radius: var(--raio-sm); resize: vertical; }
         @media (max-width: 900px) { .m-resumo { grid-template-columns: repeat(2, 1fr); } }
     </style>
 </head>
@@ -64,6 +68,19 @@
             </div>
         </section>
     </main>
+
+    <div class="m-fundo" id="mCodigo" hidden>
+        <section class="painel m-janela">
+            <h2 style="font-family:var(--fonte-cond);margin-bottom:6px">Código de acesso gerado</h2>
+            <p class="texto-suave" style="margin-bottom:10px">Mande esta mensagem para a pessoa. O código vale uma vez só.</p>
+            <textarea id="cMsg" rows="16" readonly></textarea>
+            <div class="m-acoes" style="margin-top:12px">
+                <button class="btn-linha" onclick="copiarMsg()">Copiar mensagem</button>
+                <button class="btn-linha" id="cZap">Abrir no WhatsApp do lava-jato</button>
+                <button class="btn-linha" onclick="$('mCodigo').hidden = true">Fechar</button>
+            </div>
+        </section>
+    </div>
 
     <div class="toast-area" id="toastArea" aria-live="polite"></div>
 
@@ -143,7 +160,7 @@
                     <button class="btn-linha" onclick="acao(${x.id}, 'estender_teste', { dias: 7 }, 'Dar mais 7 dias de teste?')">+7 dias de teste</button>
                     ${x.bloqueada ? `<button class="btn-linha" onclick="acao(${x.id}, 'desbloquear', {}, 'Reativar o acesso?')">Reativar</button>`
                                   : `<button class="btn-linha" onclick="acao(${x.id}, 'bloquear', {}, 'Suspender o acesso deste lava-jato?')">Suspender</button>`}
-                    <button class="btn-linha" onclick="redefinirSenha(${x.id})">Nova senha</button>
+                    <button class="btn-linha" onclick="redefinirSenha(${x.id})">Código de acesso</button>
                     <button class="btn-linha" style="color:var(--erro)" onclick="excluir(${x.id})">Excluir</button>
                 </div></td></tr>`).join('') || `<tr><td colspan="5" class="texto-suave" style="padding:24px;text-align:center">Nenhum lava-jato encontrado.</td></tr>`;
         }
@@ -162,12 +179,38 @@
             catch (err) { return toast(err.message, true); }
             const opcoes = lista.map(u => `${u.usuario} (${u.nome}${u.perfil === 'admin' ? ', admin' : ''}${u.ativo ? '' : ', inativo'})`).join('\n');
             const padrao = (lista.find(u => u.perfil === 'admin') || lista[0] || {}).usuario || '';
-            const usuario = prompt(`Gerar senha provisória em "${emp.nome}".\n\nUsuários:\n${opcoes}\n\nDigite o usuário:`, padrao);
+            const usuario = prompt(`Gerar código de acesso (uso único) em "${emp.nome}".\n\nUsuários:\n${opcoes}\n\nDigite o usuário:`, padrao);
             if (usuario === null) return;
             try {
                 const r = await req('/empresas/' + id, { method: 'PUT', body: { acao: 'redefinir_senha', usuario: usuario.trim() } });
-                prompt(`Senha provisória de ${r.nome} (usuário ${r.usuario}).\nPasse para a pessoa e peça para trocar em "Trocar minha senha" depois de entrar:`, r.senha_provisoria);
+                $('cMsg').value =
+`Olá, ${r.nome.split(' ')[0]}! Aqui é o suporte do GestarCar.
+
+Segue o seu código de acesso para criar uma senha nova:
+
+Usuário: ${r.usuario}
+Código: ${r.codigo}
+
+Como usar:
+1. Abra ${location.origin}/login.html
+2. Toque em "Esqueci minha senha"
+3. Toque em "Recebi um código de acesso do suporte"
+4. Digite o usuário, o código e a senha nova
+
+Atenção: este código só pode ser usado UMA VEZ e vale por ${r.horas} horas.
+
+Assim que entrar, cadastre o seu e-mail (o sistema vai pedir). Da próxima vez que esquecer a senha, é só tocar em "Esqueci minha senha" na tela de login e você recebe um link no seu e-mail para criar outra, sem precisar falar com o suporte.`;
+                const fone = (emp.telefone || '').replace(/\D/g, '');
+                const zap = fone.length >= 10 ? (fone.startsWith('55') ? fone : '55' + fone) : '';
+                $('cZap').hidden = !zap;
+                $('cZap').onclick = () => window.open(`https://wa.me/${zap}?text=${encodeURIComponent($('cMsg').value)}`, '_blank');
+                $('mCodigo').hidden = false;
             } catch (err) { toast(err.message, true); }
+        }
+
+        async function copiarMsg() {
+            try { await navigator.clipboard.writeText($('cMsg').value); toast('Mensagem copiada.'); }
+            catch { $('cMsg').select(); toast('Selecionei a mensagem: copie com Ctrl+C.'); }
         }
 
         async function excluir(id) {

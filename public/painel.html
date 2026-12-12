@@ -41,7 +41,6 @@
                 <div class="menu" id="menuUsuario" hidden>
                     <button onclick="abrirModalSenha()">Trocar minha senha</button>
                     <button onclick="abrirModalEmail()">Meu e-mail</button>
-                    <button onclick="gerarCodigoRecuperacao()">Código de recuperação</button>
                     <button onclick="abrirModalConfig()" data-perm="config">Dados do lava-jato</button>
                     <button onclick="abrirAssinatura()" id="menuAssinatura" hidden>Assinatura</button>
                     <button onclick="logout()">Sair</button>
@@ -53,11 +52,8 @@
     <!-- Aviso: cadastrar e-mail para recuperar a senha -->
     <div id="faixaEmail" class="faixa-assinatura faixa-email" hidden>
         <div class="faixa-assinatura-inner">
-            <span>Se esquecer a senha, como vai entrar? Cadastre um e-mail ou guarde um código de recuperação.</span>
-            <span class="faixa-botoes">
-                <button onclick="abrirModalEmail()">Cadastrar e-mail</button>
-                <button onclick="gerarCodigoRecuperacao()">Gerar código</button>
-            </span>
+            <span>Cadastre o seu e-mail. Se esquecer a senha, você recebe um link para criar outra.</span>
+            <button onclick="abrirModalEmail()">Cadastrar e-mail</button>
         </div>
     </div>
 
@@ -340,24 +336,12 @@
         </div>
     </div>
 
-    <!-- Código de recuperação -->
-    <div id="modalCodigo" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloCodigo">
-        <div class="modal-content">
-            <h3 id="tituloCodigo">Seu código de recuperação</h3>
-            <p class="sub">Se esquecer a senha, use este código em <strong>Esqueci minha senha → Tenho um código</strong>. Anote num papel ou tire um print e guarde. Ele não vai aparecer de novo.</p>
-            <p class="codigo-rec" id="codigoRecTexto"></p>
-            <p class="codigo-rec-usuario">Usuário: <strong id="codigoRecUsuario"></strong></p>
-            <button type="button" class="btn-linha codigo-rec-copiar" onclick="copiarCodigo()">Copiar código</button>
-            <button type="button" class="btn-primary" onclick="fecharModal('modalCodigo')">Já guardei</button>
-        </div>
-    </div>
-
     <!-- Meu e-mail -->
     <div id="modalEmail" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloEmail">
         <div class="modal-content">
             <button class="close" onclick="fecharModal('modalEmail')" aria-label="Fechar">&times;</button>
             <h3 id="tituloEmail">Meu e-mail</h3>
-            <p class="sub">Se você esquecer a senha, mandamos para este e-mail um link para criar outra.</p>
+            <p class="sub" id="subEmail">Se você esquecer a senha, mandamos para este e-mail um link para criar outra.</p>
             <form id="emailForm">
                 <div class="campo">
                     <label for="meuEmail">E-mail</label>

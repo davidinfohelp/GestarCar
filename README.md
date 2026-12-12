@@ -15,7 +15,7 @@ Sistema de gestão para lava-jatos: ordens de serviço, recibo em PDF enviado pe
   - alterar nome, telefone e logo
 - Cada pessoa troca a própria senha em **menu do usuário → Trocar minha senha**. O administrador também pode definir uma senha nova para um funcionário.
 - **Esqueci minha senha** (tela de login): a pessoa digita o usuário ou e-mail e recebe um link (vale 30 minutos, só uma vez) para criar a senha nova. Quem não tem e-mail cadastrado pede ao administrador; o administrador sem e-mail fala com o suporte pelo WhatsApp (`CONTATO_WHATSAPP`), que gera uma senha provisória no painel master.
-- **Código de recuperação** (para quem não tem e-mail): aparece ao criar a conta e em **menu do usuário → Código de recuperação**. Na tela de login, **Esqueci minha senha → Tenho um código de recuperação**: usuário + código + senha nova. O código usado deixa de valer e um novo é mostrado na hora.
+- **Código de acesso** (para quem não tem e-mail e não consegue entrar): no painel master, botão **Código de acesso** gera um código de uso único (vale 48 horas) e a mensagem pronta para mandar pelo WhatsApp. A pessoa usa em **Esqueci minha senha → Recebi um código de acesso do suporte**, cria a senha nova e o sistema já pede para cadastrar o e-mail.
 - O e-mail é obrigatório no cadastro do lava-jato e cada pessoa cadastra ou troca o dela em **menu do usuário → Meu e-mail**.
 - Para enviar os e-mails, configure no `.env`: `SMTP_HOST`, `SMTP_PORT` (465), `SMTP_USER`, `SMTP_PASS` e, se quiser, `SMTP_FROM`. Com Gmail: `smtp.gmail.com` e uma **senha de app** (myaccount.google.com/apppasswords).
 
@@ -30,7 +30,7 @@ Valores e prazos podem ser mudados por variáveis: `PRECO_MENSAL`, `PRECO_ANUAL`
 
 ## Painel master (`/master.html`)
 
-Lista todos os lava-jatos com situação, uso e cadastro. Ações: **+1 mês**, **+12 meses** (registra pagamento manual), **+7 dias de teste**, **Suspender/Reativar**, **Nova senha** (gera uma senha provisória para quem esqueceu a dele) e **Excluir** (definitivo, pede o nome do lava-jato). A senha é a variável `MASTER_SENHA`.
+Lista todos os lava-jatos com situação, uso e cadastro. Ações: **+1 mês**, **+12 meses** (registra pagamento manual), **+7 dias de teste**, **Suspender/Reativar**, **Código de acesso** (código de uso único para quem esqueceu a senha) e **Excluir** (definitivo, pede o nome do lava-jato). A senha é a variável `MASTER_SENHA`.
 
 ## LGPD
 

@@ -46,8 +46,8 @@
             </div>
             <button type="submit" class="btn-primary" id="btnEnviarLink">Enviar link por e-mail</button>
             <p class="esqueci-ok" id="esqueciOk" hidden></p>
-            <p class="esqueci-rodape"><button type="button" class="link-esqueci" id="btnTenhoCodigo">Tenho um código de recuperação</button></p>
-            <p class="esqueci-rodape">Não tem e-mail nem código? Funcionário: peça ao administrador do lava-jato. Administrador: <a id="linkSuporte" href="#" target="_blank" rel="noopener">fale com o suporte no WhatsApp</a>.</p>
+            <p class="esqueci-rodape"><button type="button" class="link-esqueci" id="btnTenhoCodigo">Recebi um código de acesso do suporte</button></p>
+            <p class="esqueci-rodape">Não tem e-mail cadastrado? Funcionário: peça ao administrador do lava-jato. Administrador: <a id="linkSuporte" href="#" target="_blank" rel="noopener">fale com o suporte no WhatsApp</a>.</p>
         </form>
 
         <form id="cadastroForm" role="tabpanel" aria-labelledby="abaCriar" hidden>
@@ -92,13 +92,13 @@
             <button type="submit" class="btn-primary" id="btnCriar">Criar conta e entrar</button>
         </form>
         <form class="login-nota" id="boxCodigo" hidden>
-            <p><strong>Entrar com o código de recuperação</strong></p>
+            <p><strong>Entrar com o código de acesso</strong><br>O código vale uma vez só. Depois de entrar, cadastre o seu e-mail.</p>
             <div class="campo">
                 <label for="rUsuario">Usuário</label>
                 <input type="text" id="rUsuario" required autocapitalize="none" spellcheck="false" autocomplete="username">
             </div>
             <div class="campo">
-                <label for="rCodigo">Código de recuperação</label>
+                <label for="rCodigo">Código de acesso</label>
                 <input type="text" id="rCodigo" required autocapitalize="characters" spellcheck="false" autocomplete="off" placeholder="XXXX-XXXX-XXXX">
             </div>
             <div class="campo">
@@ -241,7 +241,7 @@
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(data.error || 'Não foi possível concluir. Tente de novo.');
                 localStorage.setItem(TOKEN_KEY, data.token);
-                if (data.codigo_recuperacao) sessionStorage.setItem('gestarcar_codigo_novo', data.codigo_recuperacao);
+                if (data.pedir_email) sessionStorage.setItem('gestarcar_pedir_email', '1');
                 window.location.replace('painel.html');
             } catch (err) {
                 mostrarErro(err.message === 'Failed to fetch'
