@@ -115,6 +115,16 @@ Depois, faça **Manual Deploy → Deploy latest commit**. Para confirmar, abra `
 
 As 750 horas grátis por mês do Render cobrem um serviço ligado 24 horas.
 
+## Caixa, pátio e produtos (v4)
+
+- **Pagamento na OS:** Pix, dinheiro, débito, crédito ou "Paga na saída". Só entra no recebido quando é pago, no dia do pagamento. OS antigas contam como recebidas no dia em que foram abertas ("Não informado").
+- **Aba Caixa:** recebido por forma de pagamento, despesas, saldo, a receber e fechamento com conferência da gaveta (troco inicial + dinheiro recebido - despesas em dinheiro).
+- **Cancelar atendimento:** exige motivo, sai do caixa e continua na lista. Dá para reativar.
+- **Aba Pátio:** aguardando, lavando e pronto, com aviso no WhatsApp. Ao entregar um carro não pago, pergunta o pagamento.
+- **Venda de produtos:** vem desligada. Ligue em **Dados do lava-jato → Vender produtos**. Tem estoque opcional.
+- **Permissões novas:** "Lançar despesas e fechar o caixa" e "Cancelar atendimentos e vendas". Administradores já têm; funcionários só se você marcar.
+- As tabelas e colunas novas são criadas sozinhas no primeiro acesso de cada lava-jato.
+
 ## Vistoria, fotos e agenda (v3)
 
 - **Vistoria de entrada:** na nova OS, marque o que o carro já tem (batido, arranhado, vidro trincado…) e escreva uma observação. Sai no recibo em PDF.

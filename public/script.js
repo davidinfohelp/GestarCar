@@ -106,6 +106,7 @@ async function iniciar() {
     $('userPerfil').textContent = eu.perfil === 'admin' ? 'Administrador' : 'Funcionário';
     aplicarEmpresa();
     aplicarPermissoes();
+    iniciarCaixa();
     aplicarAssinatura();
     atualizarFaixaRecuperacao();
     // Entrou com o código de acesso e não tem e-mail: pede o e-mail na hora
@@ -161,6 +162,9 @@ function mostrarView(nome) {
     if (nome === 'clientes') carregarClientes();
     if (nome === 'usuarios') carregarUsuarios();
     if (nome === 'agenda') carregarAgenda();
+    if (nome === 'patio') carregarPatio();
+    if (nome === 'caixa') carregarCaixa();
+    if (nome === 'vendas') carregarVendas();
 }
 
 $('abas').addEventListener('click', (e) => {
@@ -186,7 +190,9 @@ async function atualizarCaixaHoje() {
     try {
         const data = await api('/relatorio/diario');
         $('hojeQtd').textContent = data.resumo.total_atendimentos || 0;
-        $('hojeValor').textContent = fmtValor(data.resumo.faturamento_total);
+        $('hojeValor').textContent = fmtValor(data.resumo.recebido);
+        $('hojeAberto').textContent = fmtValor(data.resumo.a_receber.total);
+        $('hojeAbertoBox').hidden = !data.resumo.a_receber.quantidade;
     } catch { /* silencioso */ }
 }
 
@@ -314,6 +320,8 @@ if (osForm) {
         const extra = $('servicoPersonalizado').value.trim();
         if (extra) servicos.push(extra);
         if (servicos.length === 0) return toast('Escolha pelo menos um serviço ou escreva em "Outro serviço".', 'erro');
+        const forma = formaMarcada('osForma');
+        if (!forma) return toast('Escolha o pagamento. Se o cliente paga quando buscar o carro, marque "Paga na saída".', 'erro');
 
         const btn = $('btnGerar');
         btn.disabled = true;
@@ -330,6 +338,7 @@ if (osForm) {
                     placa: $('placa').value,
                     servico: servicos.join(' + '),
                     valor: parseFloat($('valor').value),
+                    forma_pagamento: forma,
                     checklist: checklistMarcado('chkEntrada'),
                     avarias: carroEntrada.valor(),
                     observacao_entrada: $('obsEntrada').value.trim(),
@@ -387,7 +396,10 @@ function renderLista() {
     const termo = ($('buscaOS').value || '').trim().toLowerCase();
     const termoPlaca = termo.replace(/[^a-z0-9]/g, '');
 
-    const lista = !termo ? listaCompleta : listaCompleta.filter(os => {
+    const base = termo && buscaServidor.termo === termo
+        ? [...new Map([...listaCompleta, ...buscaServidor.lista].map(o => [o.id, o])).values()].sort((a, b) => b.id - a.id)
+        : listaCompleta;
+    const lista = !termo ? listaCompleta : base.filter(os => {
         const alvo = `${os.cliente_nome} ${os.marca} ${os.modelo} ${os.servico} #${os.id}`.toLowerCase();
         const placa = (os.placa || '').toLowerCase().replace(/[^a-z0-9]/g, '');
         return alvo.includes(termo) || (termoPlaca && placa.includes(termoPlaca));
@@ -395,8 +407,8 @@ function renderLista() {
 
     const total = listaCompleta.length;
     $('contagemOS').textContent = termo
-        ? `${lista.length} de ${total} atendimento${total === 1 ? '' : 's'}`
-        : `${total} atendimento${total === 1 ? '' : 's'} registrado${total === 1 ? '' : 's'}`;
+        ? `${lista.length} encontrado${lista.length === 1 ? '' : 's'}`
+        : total >= 300 ? 'Últimos 300 atendimentos. A busca procura em todos.' : `${total} atendimento${total === 1 ? '' : 's'} registrado${total === 1 ? '' : 's'}`;
 
     if (lista.length === 0) {
         ul.innerHTML = termo
@@ -406,18 +418,21 @@ function renderLista() {
     }
 
     ul.innerHTML = lista.map(os => `
-        <li class="os-item ${os.id === ultimoIdCriado ? 'novo' : ''}">
+        <li class="os-item ${os.id === ultimoIdCriado ? 'novo' : ''} ${os.cancelada_em ? 'cancelada' : ''}">
             ${placaMini(os.placa)}
             <div class="os-info">
                 <strong>${esc(os.cliente_nome)}</strong>
                 <small>${esc(os.marca)} ${esc(os.modelo)} · OS #${os.id}</small>
                 <div class="os-servico">${esc(os.servico)}</div>
+                ${os.cancelada_em ? `<small class="os-motivo">Cancelada por ${esc(os.cancelada_por)}: ${esc(os.motivo_cancelamento)}</small>` : ''}
             </div>
             <div class="os-valor">
                 <strong>${fmtValor(os.valor)}</strong>
+                ${seloPagamento(os)}
                 <span>${fmtHoraCurta(os.data_criacao)}</span>
             </div>
             <div class="os-acoes">
+            ${os.forma_pagamento === 'a_receber' && !os.cancelada_em ? `<button class="btn-recibo destaque" onclick="receberOS(${Number(os.id)})">Receber</button>` : ''}
             <button class="btn-recibo" onclick="abrirRecibo(${Number(os.id)})">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>
                 Recibo
@@ -426,16 +441,33 @@ function renderLista() {
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
                 Fotos${os.n_fotos ? ` (${Number(os.n_fotos)})` : ''}
             </button>
+            ${os.cancelada_em ? (pode('cancelar') ? `<button class="btn-recibo" onclick="reativarOS(${Number(os.id)})">Reativar</button>` : '') : `
             <button class="btn-recibo btn-editar-os" onclick="abrirEditarOS(${Number(os.id)})" aria-label="Editar OS #${Number(os.id)}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
                 Editar
-            </button>
+            </button>`}
             </div>
         </li>
     `).join('');
 }
 
-if ($('buscaOS')) $('buscaOS').addEventListener('input', renderLista);
+// Mostra na hora o que já está na tela e completa com a busca em todo o histórico
+let buscaServidor = { termo: '', lista: [] };
+let timerBuscaOS = null;
+if ($('buscaOS')) $('buscaOS').addEventListener('input', () => {
+    renderLista();
+    clearTimeout(timerBuscaOS);
+    const termo = $('buscaOS').value.trim().toLowerCase();
+    if (termo.length < 2 || listaCompleta.length < 300) return;
+    timerBuscaOS = setTimeout(async () => {
+        try {
+            const lista = await api('/os?q=' + encodeURIComponent(termo));
+            if ($('buscaOS').value.trim().toLowerCase() !== termo) return;
+            buscaServidor = { termo, lista };
+            renderLista();
+        } catch { /* fica com o que já está na tela */ }
+    }, 300);
+});
 
 /* =========================================================
    Recibo + WhatsApp
@@ -454,7 +486,7 @@ function mensagemWhatsApp(os) {
         os.fotos?.length ? 'as fotos de antes e depois' : null
     ].filter(Boolean);
     return `Olá, ${primeiro}! Aqui está o recibo do seu ${carro} no ${empresa.nome_lavajato}.\n\n` +
-        `Serviço: ${os.servico}\nTotal: ${fmtValor(os.valor)}\n\n` +
+        `Serviço: ${os.servico}\nTotal: ${fmtValor(os.valor)}${os.forma_pagamento === 'a_receber' ? ' (a pagar)' : ''}\n\n` +
         `Recibo em PDF${extras.length ? ` (com ${extras.join(' e ')})` : ''}: ${os.recibo_url}\n\nObrigado pela preferência!`;
 }
 
@@ -474,6 +506,8 @@ function mostrarRecibo(os) {
                 ${os.cliente_fone ? `<div class="info-group"><span>Telefone</span><span>${esc(os.cliente_fone)}</span></div>` : ''}
                 <div class="info-group"><span>Veículo</span><span>${esc(os.marca)} ${esc(os.modelo)}</span></div>
                 <div class="info-group"><span>Serviço</span><span>${esc(os.servico)}</span></div>
+                ${os.forma_pagamento ? `<div class="info-group"><span>Pagamento</span><span>${os.forma_pagamento === 'a_receber' ? 'A pagar' : esc(FORMAS[os.forma_pagamento])}</span></div>` : ''}
+                ${os.cancelada_em ? '<div class="info-group"><span>Situação</span><span>CANCELADO</span></div>' : ''}
                 ${os.operador ? `<div class="info-group"><span>Atendente</span><span>${esc(os.operador)}</span></div>` : ''}
                 ${os.checklist?.length ? `<div class="info-group"><span>Vistoria</span><span>${os.checklist.map(esc).join(', ')}</span></div>` : ''}
                 ${os.observacao_entrada ? `<div class="info-group"><span>Observação</span><span>${esc(os.observacao_entrada)}</span></div>` : ''}
@@ -502,7 +536,7 @@ function mostrarRecibo(os) {
             <a class="btn-linha" href="${esc(os.recibo_url)}" target="_blank" rel="noopener">Abrir PDF</a>
             <button class="btn-linha" onclick="window.print()">Imprimir</button>
             <button class="btn-linha" onclick="abrirFotos(${Number(os.id)})">Fotos de antes e depois${os.fotos?.length ? ` (${os.fotos.length})` : ''}</button>
-            <button class="btn-linha" onclick="abrirEditarOS(${Number(os.id)})">Editar recibo</button>
+            ${os.cancelada_em ? '' : `<button class="btn-linha" onclick="abrirEditarOS(${Number(os.id)})">Editar recibo</button>`}
         </div>`;
 
     if (os.avarias?.length && $('reciboCarro')) GCarro.montar($('reciboCarro'), { avarias: os.avarias, editavel: false });
@@ -526,6 +560,8 @@ async function abrirEditarOS(id) {
         $('ePlaca').value = os.placa || '';
         $('eServico').value = os.servico || '';
         $('eValor').value = Number(os.valor || 0).toFixed(2);
+        $('ePagamentoVazio').hidden = !!os.forma_pagamento;
+        $('ePagamento').value = os.forma_pagamento || '';
         renderChecklist('eChecklist', 'chkEditar', os.checklist || []);
         carroEditar.definir(os.avarias || []);
         $('eObsEntrada').value = os.observacao_entrada || '';
@@ -552,6 +588,7 @@ if ($('editarOSForm')) {
                     placa: $('ePlaca').value,
                     servico: $('eServico').value,
                     valor: $('eValor').value,
+                    forma_pagamento: $('ePagamento').value,
                     checklist: checklistMarcado('chkEditar'),
                     avarias: carroEditar.valor(),
                     observacao_entrada: $('eObsEntrada').value
@@ -586,7 +623,7 @@ async function compartilharPDF(id, url) {
 async function abrirRelatorio(tipo) {
     try {
         const data = await api('/relatorio/' + tipo);
-        const titulos = { diario: 'Caixa diário', semanal: 'Últimos 7 dias', mensal: 'Últimos 30 dias' };
+        const titulos = { diario: 'Hoje', semanal: 'Últimos 7 dias', mensal: 'Últimos 30 dias' };
         const linhas = data.itens.length === 0
             ? `<tr><td colspan="4" style="text-align:center; color:var(--texto-suave); padding:28px;">Nenhum atendimento neste período.</td></tr>`
             : data.itens.map(item => `
@@ -594,7 +631,7 @@ async function abrirRelatorio(tipo) {
                     <td>#${item.id}<br><small>${fmtDia(item.data_criacao)}</small></td>
                     <td><strong>${esc(item.cliente_nome)}</strong><br><small>${esc(item.marca)} ${esc(item.modelo)} · ${esc(item.placa || 'sem placa')}</small></td>
                     <td>${esc(item.servico)}</td>
-                    <td class="num"><strong>${fmtValor(item.valor)}</strong></td>
+                    <td class="num"><strong>${fmtValor(item.valor)}</strong><br><small>${esc(FORMAS[item.forma_pagamento] || '')}</small></td>
                 </tr>`).join('');
 
         $('relatorioConteudo').innerHTML = `
@@ -602,8 +639,12 @@ async function abrirRelatorio(tipo) {
             <p class="sub">${esc(empresa.nome_lavajato)} · emitido em ${fmtData(new Date().toISOString())}</p>
             <div class="rel-resumo">
                 <div><span>Atendimentos</span><strong>${data.resumo.total_atendimentos || 0}</strong></div>
-                <div class="fat"><span>Faturamento</span><strong>${fmtValor(data.resumo.faturamento_total)}</strong></div>
+                <div><span>Serviços feitos</span><strong>${fmtValor(data.resumo.faturamento_total)}</strong></div>
+                <div class="fat"><span>Recebido</span><strong>${fmtValor(data.resumo.recebido)}</strong></div>
+                <div><span>Despesas</span><strong>${fmtValor(data.resumo.despesas)}</strong></div>
+                <div><span>Saldo</span><strong>${fmtValor(data.resumo.saldo)}</strong></div>
             </div>
+            ${Object.keys(data.resumo.por_forma).length ? `<ul class="caixa-formas">${Object.keys(FORMAS).filter(k => data.resumo.por_forma[k]).map(k => `<li><span>${FORMAS[k]}</span><strong>${fmtValor(data.resumo.por_forma[k])}</strong></li>`).join('')}</ul>` : ''}
             <div class="rel-scroll">
                 <table class="rel-tabela">
                     <thead><tr><th>OS</th><th>Cliente e veículo</th><th>Serviços</th><th class="num">Valor</th></tr></thead>
@@ -755,7 +796,7 @@ async function excluirCliente() {
 
 let usuariosCache = [];
 
-const ROTULO_CURTO = { os: 'Atendimentos', clientes: 'Clientes', relatorios: 'Relatórios', usuarios: 'Usuários', config: 'Dados do lava-jato' };
+const ROTULO_CURTO = { os: 'Atendimentos', clientes: 'Clientes', relatorios: 'Relatórios', usuarios: 'Usuários', config: 'Dados do lava-jato', caixa: 'Despesas e fechamento', cancelar: 'Cancelar' };
 
 async function carregarUsuarios() {
     try {
@@ -918,6 +959,7 @@ function abrirModalConfig() {
     $('inputTelefoneLavajato').value = empresa.telefone || '';
     $('inputLogoFile').value = '';
     logoNova = undefined;
+    $('inputVendeProdutos').checked = !!empresa.vende_produtos;
     renderPreviewLogo(empresa.logo_url);
     $('blocoExportar').hidden = !souAdmin();
     abrirModal('modalConfig');
@@ -948,12 +990,14 @@ $('configForm').addEventListener('submit', async (e) => {
     const body = {
         nome_lavajato: $('inputNomeLavajato').value,
         telefone: $('inputTelefoneLavajato').value,
-        logo_url: logoNova === undefined ? empresa.logo_url : logoNova
+        logo_url: logoNova === undefined ? empresa.logo_url : logoNova,
+        vende_produtos: $('inputVendeProdutos').checked
     };
     try {
         await api('/config', { method: 'PUT', body });
         Object.assign(empresa, body);
         aplicarEmpresa();
+        aplicarProdutos();
         fecharModal('modalConfig');
         toast('Dados do lava-jato salvos.');
     } catch (err) { toast(err.message, 'erro'); }

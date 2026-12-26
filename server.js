@@ -7,6 +7,7 @@ const { gerarReciboPDF } = require('./lib/pdf');
 const assinatura = require('./lib/assinatura');
 const email = require('./lib/email');
 const { limpaAvarias, lerAvarias } = require('./lib/avarias');
+const caixa = require('./lib/caixa');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -27,7 +28,9 @@ const PERMISSOES = {
     clientes: 'Cadastrar e editar clientes',
     relatorios: 'Ver caixa e relatórios',
     usuarios: 'Criar e editar usuários',
-    config: 'Alterar nome, telefone e logo'
+    config: 'Alterar dados do lava-jato e produtos',
+    caixa: 'Lançar despesas e fechar o caixa',
+    cancelar: 'Cancelar atendimentos e vendas'
 };
 const TODAS = Object.keys(PERMISSOES);
 
@@ -129,6 +132,8 @@ function agoraLocal() {
     const iso = new Date(Date.now() + OFFSET_MS).toISOString();
     return { data: iso.slice(0, 10), hora: iso.slice(11, 16) };
 }
+// Meia-noite local do dia, em ISO UTC
+const inicioDoDia = (data) => new Date(Date.parse(data + 'T00:00:00Z') - OFFSET_MS).toISOString();
 function somarDias(data, n) {
     return new Date(Date.parse(data + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 }
@@ -355,7 +360,9 @@ app.get('/recibo/:empresaId/:token', wrap(async (req, res) => {
         checklist: lerChecklist(os.checklist),
         avarias: lerAvarias(os.avarias),
         observacaoEntrada: os.observacao_entrada || '',
-        fotos
+        fotos,
+        pagamento: os.forma_pagamento === 'a_receber' ? 'A pagar' : caixa.FORMAS[os.forma_pagamento] || '',
+        cancelada: !!os.cancelada_em
     });
     res.set({
         'Content-Type': 'application/pdf',
@@ -594,7 +601,7 @@ const api = express.Router();
 api.use(autenticar);
 
 api.get('/me', wrap(async (req, res) => {
-    const cfg = await req.db.get('SELECT nome_lavajato, logo_url, telefone FROM config WHERE id = 1');
+    const cfg = await req.db.get('SELECT nome_lavajato, logo_url, telefone, vende_produtos FROM config WHERE id = 1');
     res.json({
         usuario: dadosPublicosUsuario(req.usuario),
         empresa: cfg || { nome_lavajato: 'Lava-jato' },
@@ -641,6 +648,9 @@ api.put('/config', exige('config'), wrap(async (req, res) => {
     }
     await req.db.run('UPDATE config SET nome_lavajato = ?, logo_url = ?, telefone = ? WHERE id = 1',
         [nome, logo, so(req.body.telefone) || null]);
+    if (req.body.vende_produtos !== undefined) {
+        await req.db.run('UPDATE config SET vende_produtos = ? WHERE id = 1', [req.body.vende_produtos ? 1 : 0]);
+    }
     await bancos.master().run('UPDATE empresas SET nome = ? WHERE id = ?', [nome, req.usuario.empresa_id]);
     res.json({ ok: true });
 }));
@@ -762,7 +772,7 @@ api.get('/clientes', podeVerClientes, wrap(async (req, res) => {
         const veic = await req.db.all(`SELECT * FROM veiculos WHERE cliente_id IN (${marc}) ORDER BY id`, ids);
         const resumo = await req.db.all(
             `SELECT cliente_id, COUNT(*) AS visitas, SUM(valor) AS total, MAX(data_criacao) AS ultima
-             FROM os WHERE cliente_id IN (${marc}) GROUP BY cliente_id`, ids);
+             FROM os WHERE cancelada_em IS NULL AND cliente_id IN (${marc}) GROUP BY cliente_id`, ids);
         const rmap = Object.fromEntries(resumo.map(r => [r.cliente_id, r]));
         for (const c of lista) {
             c.veiculos = veic.filter(v => v.cliente_id === c.id).map(v => ({ ...v, placa: fmtPlaca(v.placa) }));
@@ -780,7 +790,7 @@ api.get('/clientes/:id', podeVerClientes, wrap(async (req, res) => {
     c.veiculos = (await req.db.all('SELECT * FROM veiculos WHERE cliente_id = ? ORDER BY id', [c.id]))
         .map(v => ({ ...v, placa: fmtPlaca(v.placa) }));
     c.historico = await req.db.all(
-        'SELECT id, placa, marca, modelo, servico, valor, data_criacao FROM os WHERE cliente_id = ? ORDER BY id DESC LIMIT 50', [c.id]);
+        'SELECT id, placa, marca, modelo, servico, valor, data_criacao FROM os WHERE cliente_id = ? AND cancelada_em IS NULL ORDER BY id DESC LIMIT 50', [c.id]);
     res.json(c);
 }));
 
@@ -876,6 +886,11 @@ api.post('/os', exige('os'), wrap(async (req, res) => {
     if (!cliente_nome || !marca || !modelo || !servico) throw new ErroHttp(400, 'Preencha cliente, marca, modelo e serviço.');
     if (!Number.isFinite(valor) || valor < 0) throw new ErroHttp(400, 'Informe um valor válido.');
 
+    // Sem forma de pagamento só passa quem ainda está com a página antiga aberta no navegador
+    const forma = b.forma_pagamento ? so(b.forma_pagamento) : null;
+    if (forma && !caixa.FORMAS[forma]) throw new ErroHttp(400, 'Forma de pagamento inválida.');
+    const pagoAgora = caixa.FORMAS_PAGAS.includes(forma);
+
     const db = req.db;
 
     // 1) Cliente: usa o escolhido, ou acha pelo telefone, ou cadastra automaticamente
@@ -927,12 +942,13 @@ api.post('/os', exige('os'), wrap(async (req, res) => {
     const avarias = limpaAvarias(b.avarias);
     const r = await db.run(
         `INSERT INTO os (cliente_id, veiculo_id, cliente_nome, cliente_fone, marca, modelo, placa, servico, valor, operador, recibo_token, data_criacao,
-                         checklist, observacao_entrada, agendamento_id, avarias)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                         checklist, observacao_entrada, agendamento_id, avarias, forma_pagamento, pago_em, recebido_por, etapa, etapa_em)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aguardando', ?)`,
         [clienteId, veiculoId, cliente_nome, cliente_fone || null, marca, modelo, placa || null, servico, valor,
          req.usuario.nome, token, agoraISO(),
          checklist.length ? JSON.stringify(checklist) : null, so(b.observacao_entrada).slice(0, 500) || null, agendamentoId,
-         avarias.length ? JSON.stringify(avarias) : null]);
+         avarias.length ? JSON.stringify(avarias) : null,
+         forma, pagoAgora ? agoraISO() : null, pagoAgora ? req.usuario.nome : null, agoraISO()]);
     if (agendamentoId) {
         await db.run(`UPDATE agendamentos SET status = 'chegou', os_id = ?, cliente_id = COALESCE(cliente_id, ?) WHERE id = ?`,
             [r.lastId, clienteId, agendamentoId]);
@@ -942,8 +958,19 @@ api.post('/os', exige('os'), wrap(async (req, res) => {
 }));
 
 api.get('/os', exige('os'), wrap(async (req, res) => {
+    // Com ?q= a busca vai em todo o histórico, não só nos últimos 300
+    const q = so(req.query.q).toLowerCase();
+    const filtros = [], args = [];
+    if (q) {
+        for (const c of ['cliente_nome', "marca || ' ' || modelo", 'servico']) { filtros.push(`instr(lower(${c}), ?) > 0`); args.push(q); }
+        const placa = normPlaca(q);
+        if (placa.length >= 3) { filtros.push('instr(placa, ?) > 0'); args.push(placa); }
+        const numero = /^#?(\d{1,9})$/.exec(q);
+        if (numero) { filtros.push('os.id = ?'); args.push(Number(numero[1])); }
+    }
     const lista = await req.db.all(
-        'SELECT os.*, (SELECT COUNT(*) FROM fotos f WHERE f.os_id = os.id) AS n_fotos FROM os ORDER BY id DESC LIMIT 300');
+        `SELECT os.*, (SELECT COUNT(*) FROM fotos f WHERE f.os_id = os.id) AS n_fotos FROM os
+         ${filtros.length ? 'WHERE ' + filtros.join(' OR ') : ''} ORDER BY id DESC LIMIT 300`, args);
     res.json(lista.map(o => respostaOS(req, o)));
 }));
 
@@ -998,6 +1025,7 @@ api.put('/os/:id', exige('os'), wrap(async (req, res) => {
     const id = Number(req.params.id);
     const atual = await req.db.get('SELECT * FROM os WHERE id = ?', [id]);
     if (!atual) throw new ErroHttp(404, 'Ordem de serviço não encontrada.');
+    if (atual.cancelada_em) throw new ErroHttp(400, 'Esta OS está cancelada. Reative antes de corrigir.');
 
     const b = req.body;
     const cliente_nome = so(b.cliente_nome);
@@ -1014,10 +1042,21 @@ api.put('/os/:id', exige('os'), wrap(async (req, res) => {
     const obsEntrada = b.observacao_entrada !== undefined ? so(b.observacao_entrada).slice(0, 500) : (atual.observacao_entrada || '');
     const avarias = b.avarias !== undefined ? limpaAvarias(b.avarias) : lerAvarias(atual.avarias);
 
+    // Pagamento: só muda se veio no pedido
+    let { forma_pagamento: forma, pago_em, recebido_por } = atual;
+    const novaForma = so(b.forma_pagamento);
+    if (novaForma && novaForma !== forma) {
+        if (!caixa.FORMAS[novaForma]) throw new ErroHttp(400, 'Forma de pagamento inválida.');
+        if (novaForma === 'a_receber') { pago_em = null; recebido_por = null; }
+        else if (forma === 'a_receber') { pago_em = agoraISO(); recebido_por = req.usuario.nome; }
+        else pago_em = pago_em || atual.data_criacao;   // trocar Pix por dinheiro não muda o dia do pagamento
+        forma = novaForma;
+    }
+
     await req.db.run(
-        `UPDATE os SET cliente_nome = ?, cliente_fone = ?, marca = ?, modelo = ?, placa = ?, servico = ?, valor = ?,
+        `UPDATE os SET forma_pagamento = ?, pago_em = ?, recebido_por = ?, cliente_nome = ?, cliente_fone = ?, marca = ?, modelo = ?, placa = ?, servico = ?, valor = ?,
          checklist = ?, observacao_entrada = ?, avarias = ?, editado_em = ?, editado_por = ? WHERE id = ?`,
-        [cliente_nome, cliente_fone || null, marca, modelo, placa || null, servico, valor,
+        [forma, pago_em, recebido_por, cliente_nome, cliente_fone || null, marca, modelo, placa || null, servico, valor,
          checklist.length ? JSON.stringify(checklist) : null, obsEntrada || null,
          avarias.length ? JSON.stringify(avarias) : null,
          agoraISO(), req.usuario.nome, id]);
@@ -1156,12 +1195,19 @@ api.put('/agenda-config', exige('config'), wrap(async (req, res) => {
 api.get('/relatorio/:tipo', exige('relatorios'), wrap(async (req, res) => {
     const tipo = ['diario', 'semanal', 'mensal'].includes(req.params.tipo) ? req.params.tipo : 'diario';
     const desde = inicioPeriodo(tipo);
-    const resumo = await req.db.get(
-        'SELECT COUNT(*) AS total_atendimentos, COALESCE(SUM(valor), 0) AS faturamento_total FROM os WHERE data_criacao >= ?', [desde]);
+    const hoje = agoraLocal().data;
+    const resumo = await caixa.resumoPeriodo(req.db, {
+        ini: desde, fim: inicioDoDia(somarDias(hoje, 1)),
+        dIni: somarDias(hoje, tipo === 'semanal' ? -6 : tipo === 'mensal' ? -29 : 0), dFim: hoje
+    });
     const itens = await req.db.all(
-        'SELECT id, cliente_nome, marca, modelo, placa, servico, valor, data_criacao FROM os WHERE data_criacao >= ? ORDER BY id DESC', [desde]);
+        'SELECT id, cliente_nome, marca, modelo, placa, servico, valor, data_criacao, forma_pagamento FROM os WHERE cancelada_em IS NULL AND data_criacao >= ? ORDER BY id DESC', [desde]);
     res.json({ resumo, itens: itens.map(i => ({ ...i, placa: fmtPlaca(i.placa) })) });
 }));
+
+/* ---------- Caixa, pátio e produtos ---------- */
+
+caixa.registrarRotas(api, { wrap, exige, ErroHttp, so, agoraISO, agoraLocal, dataValida, somarDias, inicioDoDia, fmtPlaca, respostaOS });
 
 /* ---------- Assinatura ---------- */
 
@@ -1216,9 +1262,10 @@ api.get('/exportar/clientes.csv', soAdmin, wrap(async (req, res) => {
 
 api.get('/exportar/os.csv', soAdmin, wrap(async (req, res) => {
     const db = await bancos.bancoDaEmpresa(req.empresa.id);
-    const linhas = (await db.all('SELECT * FROM os ORDER BY id')).map(o => ({ ...o, data: fmtDataBR(o.data_criacao), valor_br: String(o.valor).replace('.', ',') }));
+    const linhas = (await db.all('SELECT * FROM os ORDER BY id')).map(o => ({ ...o, data: fmtDataBR(o.data_criacao), valor_br: String(o.valor).replace('.', ','),
+        pagamento: caixa.FORMAS[o.forma_pagamento] || '', situacao: o.cancelada_em ? 'Cancelada: ' + o.motivo_cancelamento : '' }));
     res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="ordens-de-servico.csv"' });
-    res.send(csv(linhas, [['id','OS'],['data','Data'],['cliente_nome','Cliente'],['cliente_fone','Telefone'],['placa','Placa'],['marca','Marca'],['modelo','Modelo'],['servico','Serviço'],['valor_br','Valor'],['operador','Atendente']]));
+    res.send(csv(linhas, [['id','OS'],['data','Data'],['cliente_nome','Cliente'],['cliente_fone','Telefone'],['placa','Placa'],['marca','Marca'],['modelo','Modelo'],['servico','Serviço'],['valor_br','Valor'],['pagamento','Pagamento'],['operador','Atendente'],['situacao','Situação']]));
 }));
 
 app.use('/api', api);

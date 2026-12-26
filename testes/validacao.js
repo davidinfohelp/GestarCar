@@ -44,7 +44,7 @@ function dataLocal(diasAFrente) {
 async function criarEmpresa(nome, usuario) {
     const r = await req('POST', '/api/cadastro', {
         empresa_nome: nome, nome: 'Teste Automático', usuario, senha: 'teste123',
-        telefone: '(85) 99999-0000', aceite_termos: true
+        telefone: '(85) 99999-0000', email: `${usuario}@example.com`, aceite_termos: true
     });
     if (r.status !== 201) throw new Error(`Cadastro de ${nome} falhou: ${JSON.stringify(r.dados)}`);
     criadas.push(nome);
@@ -242,6 +242,91 @@ async function main() {
     check('exportar OS em planilha', csvOS.status === 200);
     const usuarios = await req('GET', '/api/usuarios', null, tA);
     check('lista de usuários', usuarios.status === 200 && usuarios.dados.length === 2);
+
+    // ---------- Caixa ----------
+    console.log('\nCaixa');
+    const tC = await criarEmpresa(`Teste C ${SUFIXO}`, `testec${SUFIXO}`);
+    const novaOS = async (valor, forma_pagamento, extra = {}) => (await req('POST', '/api/os',
+        { cliente_nome: 'Cliente Caixa', cliente_fone: '85988887777', marca: 'Fiat', modelo: 'Uno', servico: 'Serviço que eu escrevi', valor, forma_pagamento, ...extra }, tC)).dados;
+    const verCaixa = async () => (await req('GET', '/api/caixa', null, tC)).dados;
+    const oPix = await novaOS(50, 'pix'), oDin = await novaOS(30.1, 'dinheiro'), oAb = await novaOS(80, 'a_receber');
+    check('serviço livre e valor livre continuam', oPix.servico === 'Serviço que eu escrevi' && oPix.valor === 50);
+    check('recusa forma de pagamento inventada', (await req('POST', '/api/os', { cliente_nome: 'X', marca: 'a', modelo: 'b', servico: 'c', valor: 1, forma_pagamento: 'fiado' }, tC)).status === 400);
+    let cx = await verCaixa();
+    check('recebido soma só o que foi pago', cx.resumo.recebido === 80.1 && cx.resumo.faturamento_total === 160.1, JSON.stringify(cx.resumo));
+    check('a receber fica separado', cx.resumo.a_receber.total === 80 && cx.a_receber.length === 1);
+    const pdfAb = (await req('GET', new URL(oAb.recibo_url).pathname)).dados.toString('latin1');
+    check('recibo não pago mostra "A pagar"', pdfAb.includes('(A pagar)'));
+    const rec = await Promise.all([1, 2].map(() => req('POST', `/api/os/${oAb.id}/receber`, { forma_pagamento: 'dinheiro' }, tC)));
+    check('receber duas vezes ao mesmo tempo conta só uma', rec.map(r => r.status).sort().join() === '200,409', rec.map(r => r.status).join());
+    cx = await verCaixa();
+    check('depois de receber, entra no caixa', cx.resumo.recebido === 160.1 && cx.resumo.a_receber.total === 0);
+    check('despesa exige valor', (await req('POST', '/api/caixa/despesas', { descricao: 'Shampoo', valor: 0, forma: 'dinheiro' }, tC)).status === 400);
+    const desp = await req('POST', '/api/caixa/despesas', { descricao: 'Shampoo', valor: 20, forma: 'dinheiro' }, tC);
+    const despPix = await req('POST', '/api/caixa/despesas', { descricao: 'Internet', valor: 10, forma: 'pix' }, tC);
+    const fech = await req('POST', '/api/caixa/fechar', { fundo: 100, contado: 185.1 }, tC);
+    check('fechamento: 100 + 110,10 - 20 = 190,10 e faltam 5', fech.dados.esperado === 190.1 && fech.dados.diferenca === -5, JSON.stringify(fech.dados));
+    check('fechamento recém-feito não aparece como alterado', (await verCaixa()).fechamento.mudou === false);
+    check('cancelar exige motivo', (await req('POST', `/api/os/${oDin.id}/cancelar`, { motivo: '' }, tC)).status === 400);
+    check('cancela a OS', (await req('POST', `/api/os/${oDin.id}/cancelar`, { motivo: 'Lançado em dobro' }, tC)).status === 200);
+    cx = await verCaixa();
+    check('cancelada sai do caixa e avisa que mudou depois de fechado', cx.resumo.recebido === 130 && cx.resumo.total_atendimentos === 2 && cx.fechamento.mudou === true);
+    check('OS cancelada não pode ser editada', (await req('PUT', `/api/os/${oDin.id}`, { cliente_nome: 'X', marca: 'a', modelo: 'b', servico: 'c', valor: 1 }, tC)).status === 400);
+    check('recibo cancelado avisa', (await req('GET', new URL(oDin.recibo_url).pathname)).dados.toString('latin1').includes('CANCELADO'));
+    const cliC = (await req('GET', '/api/clientes?q=Caixa', null, tC)).dados[0];
+    check('total do cliente ignora a cancelada', cliC.total_gasto === 130 && cliC.visitas === 2, JSON.stringify(cliC));
+    await req('POST', `/api/os/${oDin.id}/reativar`, {}, tC);
+    await req('DELETE', `/api/caixa/despesas/${despPix.dados.id}`, null, tC);
+    cx = await verCaixa();
+    check('reativar e excluir despesa refazem a conta', cx.resumo.recebido === 160.1 && cx.resumo.despesas === 20 && cx.resumo.saldo === 140.1 && desp.status === 201);
+    const edPg = await req('PUT', `/api/os/${oPix.id}`, { cliente_nome: 'Cliente Caixa', marca: 'Fiat', modelo: 'Uno', servico: 'Lavagem', valor: 50 }, tC);
+    check('editar sem mandar o pagamento mantém o pagamento', edPg.dados.forma_pagamento === 'pix');
+    check('não abre o caixa de amanhã', (await req('GET', '/api/caixa?data=' + dataLocal(1), null, tC)).status === 400);
+    check('busca no histórico pelo carro', (await req('GET', '/api/os?q=fiat uno', null, tC)).dados.length === 3);
+    check('busca pelo número da OS', (await req('GET', `/api/os?q=%23${oPix.id}`, null, tC)).dados.some(o => o.id === oPix.id));
+
+    // ---------- Pátio ----------
+    console.log('\nPátio');
+    const patio = async () => (await req('GET', '/api/patio', null, tC)).dados;
+    check('OS nova entra em "aguardando"', (await patio()).filter(o => o.etapa === 'aguardando').length === 3);
+    await req('POST', `/api/os/${oPix.id}/etapa`, { etapa: 'pronto' }, tC);
+    check('muda de etapa', (await patio()).find(o => o.id === oPix.id).etapa === 'pronto');
+    check('recusa etapa inventada', (await req('POST', `/api/os/${oPix.id}/etapa`, { etapa: 'voando' }, tC)).status === 400);
+    await req('POST', `/api/os/${oPix.id}/etapa`, { etapa: 'entregue' }, tC);
+    check('entregue sai do pátio', !(await patio()).some(o => o.id === oPix.id));
+    check('limpar não mexe nos carros de hoje', (await req('POST', '/api/patio/limpar', {}, tC)).dados.quantidade === 0 && (await patio()).length === 2);
+
+    // ---------- Produtos ----------
+    console.log('\nVenda de produtos');
+    check('vem desligada', (await req('GET', '/api/produtos', null, tC)).status === 403);
+    await req('PUT', '/api/config', { nome_lavajato: `Teste C ${SUFIXO}`, vende_produtos: true }, tC);
+    const agua = (await req('POST', '/api/produtos', { nome: 'Água', preco: 3.5, estoque: 5 }, tC)).dados.id;
+    const tapete = (await req('POST', '/api/produtos', { nome: 'Tapete', preco: 40, estoque: '' }, tC)).dados.id;
+    const vender = (itens, forma_pagamento = 'pix') => req('POST', '/api/vendas', { itens, forma_pagamento }, tC);
+    const estoque = async () => (await req('GET', '/api/produtos', null, tC)).dados.find(p => p.id === agua).estoque;
+    const v1 = await vender([{ id: agua, quantidade: 2, preco: 0.01 }, { id: tapete, quantidade: 1 }]);
+    check('venda usa o preço do cadastro', v1.dados.total === 47, JSON.stringify(v1.dados));
+    check('baixa o estoque', await estoque() === 3);
+    check('recusa vender mais do que tem e devolve o resto', (await vender([{ id: tapete, quantidade: 1 }, { id: agua, quantidade: 9 }])).status === 409 && await estoque() === 3);
+    check('recusa quantidade negativa', (await vender([{ id: agua, quantidade: -1 }])).status === 400);
+    check('recusa venda sem pagamento', (await vender([{ id: agua, quantidade: 1 }], 'a_receber')).status === 400);
+    const disputa = await Promise.all([1, 2].map(() => vender([{ id: agua, quantidade: 2 }])));
+    check('duas vendas ao mesmo tempo não deixam o estoque negativo', disputa.map(r => r.status).sort().join() === '201,409' && await estoque() === 1);
+    check('venda entra no caixa', (await verCaixa()).resumo.vendas_produtos === 54);
+    await req('POST', `/api/vendas/${v1.dados.id}/cancelar`, { motivo: 'Cliente desistiu' }, tC);
+    check('cancelar a venda devolve o estoque e sai do caixa', await estoque() === 3 && (await verCaixa()).resumo.vendas_produtos === 7);
+    await req('PUT', '/api/config', { nome_lavajato: `Teste C ${SUFIXO}` }, tC);
+    check('salvar os dados pela tela antiga não desliga as vendas', (await req('GET', '/api/produtos', null, tC)).status === 200);
+
+    await req('POST', '/api/usuarios', { nome: 'Lavador', usuario: `lava${SUFIXO}`, senha: 'teste123', permissoes: ['os'] }, tC);
+    const tL = (await req('POST', '/api/login', { usuario: `lava${SUFIXO}`, senha: 'teste123' })).dados.token;
+    check('funcionário comum não cancela, não vê o caixa e não lança despesa',
+        (await req('POST', `/api/os/${oPix.id}/cancelar`, { motivo: 'teste' }, tL)).status === 403 &&
+        (await req('GET', '/api/caixa', null, tL)).status === 403 &&
+        (await req('POST', '/api/caixa/despesas', { descricao: 'aaa', valor: 1, forma: 'pix' }, tL)).status === 403);
+    check('funcionário comum usa o pátio', (await req('GET', '/api/patio', null, tL)).status === 200);
+    check('B não vê o pátio nem cancela a OS de C', (await req('GET', '/api/patio', null, tB)).dados.length === 0 &&
+        (await req('POST', `/api/os/9999/cancelar`, { motivo: 'teste' }, tB)).status === 404);
 
     // ---------- Limpeza ----------
     if (MASTER) {

@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20261212">
+    <link rel="stylesheet" href="style.css?v=20261226">
     <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg">
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
     <link rel="apple-touch-icon" href="/icons/icone-180.png">
@@ -34,8 +34,11 @@
 
             <nav class="abas" id="abas" aria-label="Seções">
                 <button class="aba ativa" data-view="atendimentos">Atendimentos</button>
+                <button class="aba" data-view="patio" data-perm="os">Pátio</button>
                 <button class="aba" data-view="agenda" data-perm="os">Agenda <span class="aba-badge" id="agendaBadge" hidden></span></button>
                 <button class="aba" data-view="clientes" data-perm="clientes,os">Clientes</button>
+                <button class="aba" data-view="vendas" id="abaVendas" hidden>Vendas</button>
+                <button class="aba" data-view="caixa" data-perm="relatorios">Caixa</button>
                 <button class="aba" data-view="usuarios" data-perm="usuarios">Usuários</button>
             </nav>
 
@@ -79,12 +82,13 @@
         <div class="admin-strip-inner">
             <div class="caixa-hoje">
                 <div><span>Carros hoje</span><strong id="hojeQtd">0</strong></div>
-                <div class="valor-caixa"><span>Caixa de hoje</span><strong id="hojeValor">R$ 0,00</strong></div>
+                <div class="valor-caixa"><span>Recebido hoje</span><strong id="hojeValor">R$ 0,00</strong></div>
+                <div class="valor-aberto" id="hojeAbertoBox" hidden><span>A receber</span><strong id="hojeAberto"></strong></div>
             </div>
             <div class="admin-acoes">
                 <button onclick="abrirRelatorio('diario')" class="btn-linha">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M8 15h3"/></svg>
-                    Caixa diário
+                    Hoje
                 </button>
                 <button onclick="abrirRelatorio('semanal')" class="btn-linha">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>
@@ -196,6 +200,11 @@
                     </div>
                 </div>
 
+                <div class="bloco">
+                    <p class="bloco-titulo">Pagamento</p>
+                    <div class="servicos" id="osPagamento" role="radiogroup" aria-label="Forma de pagamento"></div>
+                </div>
+
                 <button type="submit" class="btn-primary" id="btnGerar">Gerar ordem de serviço</button>
             </form>
         </section>
@@ -212,6 +221,74 @@
                 </div>
             </div>
             <ul class="lista" id="listaOS"></ul>
+        </section>
+    </main>
+
+    <!-- ============ PÁTIO ============ -->
+    <main class="pagina view" id="view-patio" hidden>
+        <section class="painel">
+            <div class="painel-cabeca">
+                <div>
+                    <h2>Pátio</h2>
+                    <p id="patioResumo">Carregando…</p>
+                </div>
+            </div>
+            <div class="aviso-patio" id="patioAntigos" hidden>
+                <span id="patioAntigosTexto"></span>
+                <button type="button" class="btn-linha pequeno" onclick="limparPatio()">Marcar como entregues</button>
+            </div>
+            <div class="patio" id="patioColunas"></div>
+        </section>
+    </main>
+
+    <!-- ============ VENDAS ============ -->
+    <main class="pagina view" id="view-vendas" hidden>
+        <div class="vendas-grade">
+            <section class="painel">
+                <div class="painel-cabeca">
+                    <div>
+                        <h2>Produtos</h2>
+                        <p>Toque em + para montar a venda.</p>
+                    </div>
+                    <button class="btn-acao" onclick="abrirProduto()" data-perm="config">Novo produto</button>
+                </div>
+                <ul class="produtos" id="listaProdutos"></ul>
+                <div class="venda-rodape" id="vendaRodape" hidden>
+                    <div class="venda-total"><span>Total</span><strong id="vendaTotal"></strong></div>
+                    <div class="servicos" id="vendaFormas" role="radiogroup" aria-label="Forma de pagamento"></div>
+                    <button class="btn-primary" id="btnVender" onclick="concluirVenda()">Concluir venda</button>
+                </div>
+            </section>
+            <section class="painel">
+                <div class="painel-cabeca">
+                    <div>
+                        <h2>Vendas de hoje</h2>
+                        <p id="vendasResumo">Carregando…</p>
+                    </div>
+                </div>
+                <ul class="caixa-lista com-margem" id="listaVendas"></ul>
+            </section>
+        </div>
+    </main>
+
+    <!-- ============ CAIXA ============ -->
+    <main class="pagina view" id="view-caixa" hidden>
+        <section class="painel">
+            <div class="painel-cabeca">
+                <div>
+                    <h2>Caixa</h2>
+                    <p id="caixaResumo">Carregando…</p>
+                </div>
+                <div class="cabeca-acoes">
+                    <div class="dia-nav">
+                        <button type="button" class="btn-linha pequeno" onclick="mudarDiaCaixa(-1)" aria-label="Dia anterior">&lsaquo;</button>
+                        <input type="date" id="caixaData" aria-label="Dia do caixa">
+                        <button type="button" class="btn-linha pequeno" onclick="mudarDiaCaixa(1)" aria-label="Próximo dia">&rsaquo;</button>
+                        <button type="button" class="btn-linha pequeno" onclick="irHojeCaixa()">Hoje</button>
+                    </div>
+                </div>
+            </div>
+            <div class="caixa-corpo" id="caixaConteudo"></div>
         </section>
     </main>
 
@@ -275,6 +352,122 @@
         </section>
     </main>
 
+    <!-- Caixa, cancelamento e produtos -->
+    <div id="modalReceber" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloReceber">
+        <div class="modal-content">
+            <button class="close" onclick="fecharModal('modalReceber')" aria-label="Fechar">&times;</button>
+            <h3 id="tituloReceber">Receber</h3>
+            <p class="sub" id="receberResumo"></p>
+            <form id="receberForm">
+                <input type="hidden" id="rId">
+                <p class="receber-valor" id="receberValor"></p>
+                <p class="rotulo">Como o cliente pagou?</p>
+                <div class="servicos" id="receberFormas" role="radiogroup" aria-label="Forma de pagamento"></div>
+                <button type="submit" class="btn-primary" id="btnReceber">Registrar pagamento</button>
+                <button type="button" class="btn-secondary" id="btnEntregarSemPagar" onclick="entregarSemPagar()" hidden>Entregar e deixar a receber</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="modalCancelar" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloCancelar">
+        <div class="modal-content">
+            <button class="close" onclick="fecharModal('modalCancelar')" aria-label="Fechar">&times;</button>
+            <h3 id="tituloCancelar">Cancelar atendimento</h3>
+            <p class="sub" id="subCancelar"></p>
+            <form id="cancelarForm">
+                <input type="hidden" id="xTipo"><input type="hidden" id="xId">
+                <div class="campo">
+                    <label for="xMotivo">Motivo</label>
+                    <input type="text" id="xMotivo" required minlength="3" maxlength="200" placeholder="Lançado em dobro, cliente desistiu…">
+                </div>
+                <div class="modal-acoes">
+                    <button type="submit" class="btn-secondary perigo">Confirmar cancelamento</button>
+                    <button type="button" class="btn-secondary" onclick="fecharModal('modalCancelar')">Voltar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="modalDespesa" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloDespesa">
+        <div class="modal-content">
+            <button class="close" onclick="fecharModal('modalDespesa')" aria-label="Fechar">&times;</button>
+            <h3 id="tituloDespesa">Lançar despesa</h3>
+            <p class="sub">Sai do saldo do dia que está aberto na tela.</p>
+            <form id="despesaForm" autocomplete="off">
+                <div class="campo">
+                    <label for="dDescricao">O que foi pago</label>
+                    <input type="text" id="dDescricao" required maxlength="120" placeholder="Shampoo, almoço, diária…">
+                </div>
+                <div class="linha-2">
+                    <div class="campo">
+                        <label for="dValor">Valor (R$)</label>
+                        <input type="number" id="dValor" step="0.01" min="0.01" required inputmode="decimal">
+                    </div>
+                    <div class="campo">
+                        <label for="dForma">Pago com</label>
+                        <select id="dForma"><option value="dinheiro">Dinheiro da gaveta</option><option value="pix">Pix</option><option value="debito">Cartão de débito</option><option value="credito">Cartão de crédito</option></select>
+                    </div>
+                </div>
+                <button type="submit" class="btn-primary">Lançar despesa</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="modalFecharCaixa" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloFecharCaixa">
+        <div class="modal-content">
+            <button class="close" onclick="fecharModal('modalFecharCaixa')" aria-label="Fechar">&times;</button>
+            <h3 id="tituloFecharCaixa">Fechar o caixa</h3>
+            <p class="sub">Conte o dinheiro da gaveta e compare com o que o sistema espera.</p>
+            <form id="fecharCaixaForm" autocomplete="off">
+                <div class="linha-2">
+                    <div class="campo">
+                        <label for="fcFundo">Troco inicial (R$)</label>
+                        <input type="number" id="fcFundo" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
+                    </div>
+                    <div class="campo">
+                        <label for="fcContado">Dinheiro na gaveta (R$)</label>
+                        <input type="number" id="fcContado" step="0.01" min="0" required inputmode="decimal" placeholder="0,00">
+                    </div>
+                </div>
+                <ul class="conta-gaveta" id="fcConta"></ul>
+                <p class="gaveta-diferenca" id="fcDiferenca" aria-live="polite"></p>
+                <div class="campo">
+                    <label for="fcObs">Observação (opcional)</label>
+                    <input type="text" id="fcObs" maxlength="300">
+                </div>
+                <button type="submit" class="btn-primary">Fechar o caixa</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="modalProduto" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloProduto">
+        <div class="modal-content">
+            <button class="close" onclick="fecharModal('modalProduto')" aria-label="Fechar">&times;</button>
+            <h3 id="tituloProduto">Novo produto</h3>
+            <form id="produtoForm" autocomplete="off">
+                <input type="hidden" id="pId">
+                <div class="campo">
+                    <label for="pNome">Nome</label>
+                    <input type="text" id="pNome" required maxlength="80" placeholder="Água mineral 500 ml">
+                </div>
+                <div class="linha-2">
+                    <div class="campo">
+                        <label for="pPreco">Preço (R$)</label>
+                        <input type="number" id="pPreco" step="0.01" min="0.01" required inputmode="decimal">
+                    </div>
+                    <div class="campo">
+                        <label for="pEstoque">Quantidade em estoque</label>
+                        <input type="number" id="pEstoque" step="1" min="0" inputmode="numeric" placeholder="vazio = não controlar">
+                    </div>
+                </div>
+                <div class="modal-acoes">
+                    <button type="submit" class="btn-primary">Salvar produto</button>
+                    <button type="button" class="btn-secondary perigo" id="btnExcluirProduto" onclick="excluirProduto()" hidden>Excluir</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Recibo -->
     <div id="modalRecibo" class="modal" role="dialog" aria-modal="true" aria-label="Recibo">
         <div class="modal-content">
@@ -316,6 +509,7 @@
                     <div class="logo-preview" id="logoPreview"></div>
                     <input type="file" id="inputLogoFile" accept="image/*">
                 </div>
+                <label class="check-linha"><input type="checkbox" id="inputVendeProdutos"> Vender produtos (água, cerveja, tapete…)</label>
                 <button type="submit" class="btn-primary">Salvar alterações</button>
             </form>
             <div id="blocoExportar" hidden>
@@ -474,6 +668,14 @@
                     <input type="text" id="eServico" required>
                 </div>
                 <div class="campo">
+                    <label for="ePagamento">Pagamento</label>
+                    <select id="ePagamento">
+                        <option value="" id="ePagamentoVazio">Não informado</option>
+                        <option value="a_receber">A receber</option><option value="pix">Pix</option><option value="dinheiro">Dinheiro</option>
+                        <option value="debito">Cartão de débito</option><option value="credito">Cartão de crédito</option>
+                    </select>
+                </div>
+                <div class="campo">
                     <p class="rotulo">Vistoria de entrada</p>
                     <div id="eCarro"></div>
                     <div class="servicos checklist" id="eChecklist"></div>
@@ -484,8 +686,9 @@
                 </div>
                 <div class="modal-acoes">
                     <button type="submit" class="btn-primary" id="btnSalvarOS">Salvar correção</button>
-                    <button type="button" class="btn-secondary" onclick="fecharModal('modalEditarOS')">Cancelar</button>
+                    <button type="button" class="btn-secondary" onclick="fecharModal('modalEditarOS')">Voltar</button>
                 </div>
+                <button type="button" class="link-acao perigo" data-perm="cancelar" onclick="abrirCancelar('os', Number($('eId').value))">Cancelar este atendimento</button>
             </form>
         </div>
     </div>
@@ -671,6 +874,7 @@
     <div class="toast-area" id="toastArea" aria-live="polite"></div>
 
     <script src="carro.js?v=20261212"></script>
-    <script src="script.js?v=20261212"></script>
+    <script src="caixa.js?v=20261226"></script>
+    <script src="script.js?v=20261226"></script>
 </body>
 </html>
